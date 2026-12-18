@@ -1,12 +1,18 @@
 import { useState } from 'react'
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { BedDouble, CircleCheck, GraduationCap, Info } from 'lucide-react'
+import { BatteryCharging, BedDouble, CircleCheck, GraduationCap, Info, Trees, Utensils } from 'lucide-react'
 import { SIM_CONFIG } from '../sim/config'
 import { computeImpactMetrics } from '../sim/engine'
 import { useSimStore } from '../sim/useSimStore'
+import { CiuLogo } from './CiuLogo'
+import { CountUp } from './CountUp'
 import { cx, fmtInt, fmtNum, fmtTry } from './format'
 import { DORM_RESULT, ZONE_STATUS } from './status'
 import { Card, CardHeader, ErrorCard, SimBadge, Stat, Status } from './ui'
+
+// Display-only equivalents, modeled for the pitch and shown with a [SIMULATED] badge.
+const TREE_KG_CO2_PER_YEAR = 21
+const PHONE_CHARGE_KWH = 0.012
 
 const WITHOUT = '#a1a1aa'
 const WITH = '#ae1e2f'
@@ -52,6 +58,13 @@ export function AdminImpact() {
     },
   ]
 
+  const cheapestMeal = Math.min(...state.venues.map((v) => v.avgPriceTry))
+  const equivalents = [
+    { icon: Trees, value: Math.round((metrics.savedCo2Kg * 12) / TREE_KG_CO2_PER_YEAR), label: 'trees absorb this much CO2 in a year' },
+    { icon: BatteryCharging, value: Math.round(metrics.savedMonthlyKwh / PHONE_CHARGE_KWH), label: 'phone charges of energy, every month' },
+    { icon: Utensils, value: Math.floor(savedTry / cheapestMeal), label: 'canteen meals the savings could buy' },
+  ]
+
   function distribute() {
     const r = state.approveAndDistributeDorms()
     setDormResult(r.ok ? { ok: true } : { ok: false, code: r.errorCode ?? 'DISTRIBUTION_FAILED', message: r.errorMessage ?? 'Failed.' })
@@ -60,11 +73,47 @@ export function AdminImpact() {
 
   return (
     <div className="space-y-6">
+      <section aria-labelledby="impact-title" className="brand-surface relative isolate overflow-hidden rounded-2xl p-6 sm:p-8">
+        <CiuLogo aria-hidden title="" className="pointer-events-none absolute -right-10 -bottom-20 -z-10 h-80 w-auto text-white/[0.07]" />
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <p className="text-xs font-medium tracking-wide text-white/85 uppercase">Campus impact · this month</p>
+          <SimBadge />
+        </div>
+        <h1 id="impact-title" className="mt-2 max-w-2xl text-3xl font-semibold tracking-tight sm:text-4xl">
+          EcoPulse pays for itself
+        </h1>
+        <p className="mt-2 max-w-xl text-white/85">
+          Students find the waste, the university keeps the savings. Rewards never take more than half.
+        </p>
+        <p className="mt-6 text-sm text-white/80">Saved on CIU's power bill</p>
+        <p className="text-5xl font-semibold tracking-tight text-neon sm:text-6xl">
+          <CountUp value={savedTry} duration={1400} /> <span className="text-2xl font-medium text-white/85">TRY</span>
+        </p>
+        <ul className="mt-6 grid gap-3 sm:grid-cols-3">
+          {equivalents.map((e) => {
+            const Icon = e.icon
+            return (
+              <li key={e.label} className="flex items-center gap-3 rounded-xl bg-black/20 p-3 ring-1 ring-white/10">
+                <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-white/10">
+                  <Icon aria-hidden className="size-5 text-neon" />
+                </span>
+                <span>
+                  <span className="block text-xl font-semibold tabular-nums">
+                    <CountUp value={e.value} duration={1400} />
+                  </span>
+                  <span className="block text-xs text-white/80">{e.label}</span>
+                </span>
+              </li>
+            )
+          })}
+        </ul>
+      </section>
+
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label="Energy saved / month" value={`${fmtInt(metrics.savedMonthlyKwh)} kWh`} />
-        <Stat label="CO2 avoided / month" value={`${fmtInt(metrics.savedCo2Kg)} kg`} />
-        <Stat label="CIU saves / month" value={fmtTry(savedTry)} />
-        <Stat label="Meals saved from the bin" value={fmtInt(mealsSaved)} />
+        <Stat label="Energy saved / month" value={<><CountUp value={metrics.savedMonthlyKwh} /> kWh</>} />
+        <Stat label="CO2 avoided / month" value={<><CountUp value={metrics.savedCo2Kg} /> kg</>} />
+        <Stat label="Student rewards paid" value={fmtTry(metrics.studentRewardTry)} hint={`${rewardPct.toFixed(1)}% of savings, cap ${SIM_CONFIG.escrowMaxPayoutRatio * 100}%`} />
+        <Stat label="Meals saved from the bin" value={<CountUp value={mealsSaved} />} />
       </div>
 
       <div className="grid gap-6 lg:grid-cols-2">

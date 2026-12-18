@@ -1,20 +1,10 @@
 import { CircleCheck, Fingerprint, ShieldCheck, Utensils } from 'lucide-react'
 import { SIM_CONFIG } from '../sim/config'
-import type { LedgerEntry } from '../sim/types'
 import { useSimStore } from '../sim/useSimStore'
 import { cx, fmtClockTime, fmtInt, fmtTry } from './format'
+import { CountUp } from './CountUp'
+import { TX_LABEL } from './status'
 import { Meter, SimBadge } from './ui'
-
-const TX_LABEL: Record<LedgerEntry['txType'], string> = {
-  SEED: 'Starting balance',
-  FACULTY_EVENT: 'Waste report',
-  DORM_REWARD: 'Dorm reward',
-  DORM_BONUS: 'Dorm bonus',
-  COSIGN: 'Peer co-sign',
-  CLEAN_EXIT: 'Clean exit',
-  REDEMPTION: 'Meal redemption',
-  OVERRIDE_REVERSAL: 'Shutdown reversal',
-}
 
 export function WalletLedger({ onSpend }: { onSpend?: () => void }) {
   const userId = useSimStore((s) => s.controls.activeUserId)
@@ -44,7 +34,9 @@ export function WalletLedger({ onSpend }: { onSpend?: () => void }) {
               <SimBadge />
             </div>
             <p className="mt-2 text-4xl font-semibold tracking-tight tabular-nums">
-              <span className="text-neon">{fmtInt(balance)}</span> <span className="text-lg font-medium text-white/85">CIU</span>
+              <span className="text-neon">
+                <CountUp value={balance} />
+              </span> <span className="text-lg font-medium text-white/85">CIU</span>
             </p>
             <p className="mt-1 text-sm text-white/85">Worth up to {fmtTry(balance / SIM_CONFIG.fullMealRateCiuPerTry)} as full meals</p>
             <dl className="mt-5 grid grid-cols-2 gap-3 text-sm">

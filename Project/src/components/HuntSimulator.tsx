@@ -1,17 +1,20 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import type { ChangeEvent, ReactNode } from 'react'
 import {
+  ArrowRight,
   BedDouble,
   Camera,
   Check,
   ChevronRight,
   CircleCheck,
   Clock,
+  Gift,
   GraduationCap,
   ImageUp,
   Lock,
   Power,
   ScanLine,
+  Search,
   ShieldCheck,
   X,
   Zap,
@@ -22,7 +25,9 @@ import { simulateVisionVerify } from '../sim/mockAi'
 import type { DormMonthlyReading, EnergyEvent, ReportMode, VisionResult, Zone } from '../sim/types'
 import { useSimStore } from '../sim/useSimStore'
 import { cx, fmtCountdown, fmtHour, fmtInt, fmtNum, fmtTry } from './format'
-import { DORM_RESULT, ZONE_STATUS } from './status'
+import { CiuLogo } from './CiuLogo'
+import { CountUp } from './CountUp'
+import { DORM_RESULT, ZONE_STATUS, mealGoal } from './status'
 import { ErrorCard, SimBadge, Status } from './ui'
 
 type Problem = { code: string; message: string }
@@ -35,9 +40,14 @@ type Scan =
 const SHUTDOWN_SECONDS = 60
 const POLICY = SIM_CONFIG.dormMonthlyPolicy
 
-const AREAS: Record<Area, { label: string; icon: typeof GraduationCap; facts: Array<{ title: string; body: string }> }> = {
+type Fact = { title: string; body: string; highlight?: string }
+const FACT_ICONS = [Search, Clock, Gift]
+const FACT_TINTS = ['bg-[#fff1ea] text-[#c2410c]', 'bg-ciu-50 text-ciu', 'bg-[#f6e9ec] text-maroon']
+
+const AREAS: Record<Area, { label: string; short: string; icon: typeof GraduationCap; facts: Fact[] }> = {
   FACULTY: {
     label: 'Faculty buildings',
+    short: 'Classrooms, labs, study halls',
     icon: GraduationCap,
     facts: [
       { title: 'What to report', body: 'Classrooms, labs and study halls left powered with nobody inside.' },
@@ -45,18 +55,20 @@ const AREAS: Record<Area, { label: string; icon: typeof GraduationCap; facts: Ar
         title: 'When',
         body: `Faculty hours only, ${fmtHour(SIM_CONFIG.facultyOpenHour)}–${fmtHour(SIM_CONFIG.facultyCloseHour)}. At night the building system takes over.`,
       },
-      { title: 'Reward', body: `${SIM_CONFIG.basePoints.facultyEmptyRoom} CIU per verified empty room, paid right away.` },
+      { title: 'Reward', highlight: `${SIM_CONFIG.basePoints.facultyEmptyRoom} CIU`, body: 'per verified empty room, paid right away.' },
     ],
   },
   DORM: {
     label: 'Dormitories',
+    short: 'Shared dorm spaces',
     icon: BedDouble,
     facts: [
       { title: 'What to report', body: 'Shared spaces only: lounges, study rooms and laundry rooms.' },
       { title: 'Private rooms', body: "Locked. Nobody can photograph or report a student's own room." },
       {
         title: 'Monthly reward',
-        body: `Dorms under ${POLICY.perPersonLimitKwh} kWh per student share ${fmtInt(POLICY.dormRewardPool)} CIU each month.`,
+        highlight: `${fmtInt(POLICY.dormRewardPool)} CIU`,
+        body: `shared by dorms under ${POLICY.perPersonLimitKwh} kWh per student each month.`,
       },
     ],
   },
@@ -109,6 +121,8 @@ export function HuntSimulator() {
   const zones = useSimStore((s) => s.zones)
   const events = useSimStore((s) => s.events)
   const dormReadings = useSimStore((s) => s.dormReadings)
+  const venues = useSimStore((s) => s.venues)
+  const balance = useSimStore((s) => s.getUserBalance(s.controls.activeUserId))
   const controls = useSimStore((s) => s.controls)
   const activeShutdownId = useSimStore((s) => s.activeSoftShutdownEventId)
   const weeklyEarned = useSimStore((s) => s.getWeeklyEarned(s.controls.activeUserId))
@@ -131,7 +145,6 @@ export function HuntSimulator() {
 
   const area: Area = controls.zoneMode
   const inArea = (z: Zone) => (area === 'DORM' ? z.zoneType === 'DORM' : z.zoneType !== 'DORM')
-  const counts = { FACULTY: zones.filter((z) => z.zoneType !== 'DORM').length, DORM: zones.filter((z) => z.zoneType === 'DORM').length }
   const visible = zones.filter(inArea).sort((a, b) => b.currentKw - b.baselineKw - (a.currentKw - a.baselineKw))
   const zone = visible.find((z) => z.id === selectedId) ?? null
   const quick = controls.breakMinutes < SIM_CONFIG.quickModeThresholdMinutes
@@ -234,14 +247,93 @@ export function HuntSimulator() {
       : null
   const earn = preview?.ok && preview.data ? preview.data.pointsAwarded : null
   const scanned = scan.state === 'done'
+  const wasteOf = (z: Zone) => (z.isPrivateDormRoom ? 0 : Math.max(0, z.currentKw - z.baselineKw))
+  const statsOf = (a: Area) => {
+    const zs = zones.filter((z) => (a === 'DORM' ? z.zoneType === 'DORM' : z.zoneType !== 'DORM'))
+    const wasting = zs.filter((z) => wasteOf(z) > 0.5)
+    return { count: zs.length, wasting: wasting.length, kw: wasting.reduce((sum, z) => sum + wasteOf(z), 0) }
+  }
+  const campus = { FACULTY: statsOf('FACULTY'), DORM: statsOf('DORM') }
+  const allKw = campus.FACULTY.kw + campus.DORM.kw
+  const allWasting = campus.FACULTY.wasting + campus.DORM.wasting
+  const perReport = Math.round(
+    SIM_CONFIG.basePoints.facultyEmptyRoom * SIM_CONFIG.campusStates[controls.campusState] * (quick ? SIM_CONFIG.quickModeMultiplier : 1),
+  )
+  const goal = mealGoal(balance, venues)
+  const worst = visible.find((z) => !locked0(z) && wasteOf(z) > 0.5) ?? null
+  function locked0(z: Zone) {
+    return Boolean(z.isPrivateDormRoom) || facultyClosed(z)
+  }
 
   return (
     <div ref={topRef} className="scroll-mt-32 space-y-6">
+      <section aria-labelledby="hunt-title" className="brand-surface relative isolate overflow-hidden rounded-2xl p-6 sm:p-8">
+        <CiuLogo aria-hidden className="pointer-events-none absolute -right-8 -bottom-16 -z-10 h-72 w-auto text-white/[0.07] sm:right-6" title="" />
+        <p className="flex items-center gap-2 text-xs font-medium tracking-wide text-white/85 uppercase">
+          <span className="relative flex size-2">
+            <span className="absolute inline-flex size-full animate-ping rounded-full bg-ember opacity-75" />
+            <span className="relative inline-flex size-2 rounded-full bg-ember" />
+          </span>
+          Live on campus · {fmtHour(hour)}
+        </p>
+        <h1 id="hunt-title" className="mt-2 text-3xl font-semibold tracking-tight sm:text-4xl">
+          Energy hunt
+        </h1>
+        <p className="mt-2 max-w-xl text-white/85">
+          Find rooms burning power with nobody inside. Report them, they power down, and you eat for it.
+        </p>
+
+        <dl className="mt-6 grid max-w-2xl grid-cols-3 gap-3">
+          <div className="rounded-xl bg-black/20 px-3 py-2.5 ring-1 ring-white/10">
+            <dt className="text-xs text-white/80">Rooms wasting now</dt>
+            <dd className="text-2xl font-semibold text-neon tabular-nums">
+              <CountUp value={allWasting} />
+            </dd>
+          </div>
+          <div className="rounded-xl bg-black/20 px-3 py-2.5 ring-1 ring-white/10">
+            <dt className="text-xs text-white/80">Over normal</dt>
+            <dd className="text-2xl font-semibold text-neon tabular-nums">
+              <CountUp value={allKw} digits={1} /> <span className="text-sm font-medium text-white/85">kW</span>
+            </dd>
+          </div>
+          <div className="rounded-xl bg-black/20 px-3 py-2.5 ring-1 ring-white/10">
+            <dt className="text-xs text-white/80">Per report</dt>
+            <dd className="text-2xl font-semibold text-neon tabular-nums">
+              +<CountUp value={perReport} /> <span className="text-sm font-medium text-white/85">CIU</span>
+            </dd>
+          </div>
+        </dl>
+
+        <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-4">
+          {worst && (
+            <button type="button" className="btn btn-neon min-h-11 px-4" onClick={() => openZone(worst.id)}>
+              Report the worst room: {worst.name}
+              <ArrowRight aria-hidden className="size-4" />
+            </button>
+          )}
+          {goal.venue && (
+            <div className="min-w-56 flex-1 sm:max-w-xs">
+              <p className="flex justify-between gap-2 text-xs text-white/85">
+                <span>{goal.left > 0 ? `Full meal at ${goal.venue.name}` : 'A full meal is ready to claim'}</span>
+                <span className="tabular-nums">
+                  {fmtInt(Math.min(balance, goal.cost))} / {fmtInt(goal.cost)}
+                </span>
+              </p>
+              <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-white/15" aria-hidden>
+                <div className="h-full rounded-full bg-gradient-to-r from-ember to-neon" style={{ width: `${goal.pct}%` }} />
+              </div>
+            </div>
+          )}
+          <SimBadge />
+        </div>
+      </section>
+
       <div>
-        <div role="tablist" aria-label="Campus area" className="flex gap-6 border-b border-zinc-200">
+        <div role="tablist" aria-label="Campus area" className="grid gap-3 sm:grid-cols-2">
           {(Object.keys(AREAS) as Area[]).map((a) => {
             const Icon = AREAS[a].icon
             const active = a === area
+            const st = campus[a]
             return (
               <button
                 key={a}
@@ -252,25 +344,53 @@ export function HuntSimulator() {
                 aria-controls={`${tabsId}-panel`}
                 onClick={() => switchArea(a)}
                 className={cx(
-                  '-mb-px flex min-h-11 items-center gap-2 border-b-2 pb-2 text-sm font-medium transition',
-                  active ? 'border-ciu text-ink' : 'border-transparent text-zinc-500 hover:text-ink',
+                  'card flex items-center gap-4 p-4 text-left transition hover:-translate-y-0.5',
+                  active ? 'border-ciu ring-2 ring-ciu/15' : 'hover:border-zinc-300',
                 )}
               >
-                <Icon aria-hidden className={cx('size-4', active ? 'text-ciu' : 'text-zinc-400')} />
-                {AREAS[a].label}
-                <span className="rounded-md bg-zinc-100 px-1.5 text-xs text-zinc-600 tabular-nums">{counts[a]}</span>
+                <span
+                  className={cx(
+                    'grid size-11 shrink-0 place-items-center rounded-xl',
+                    active ? 'bg-ciu text-white' : 'bg-zinc-100 text-zinc-500',
+                  )}
+                >
+                  <Icon aria-hidden className="size-5" />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block font-semibold">{AREAS[a].label}</span>
+                  <span className="block text-sm text-zinc-500">
+                    {AREAS[a].short} · {st.count} {a === 'DORM' ? 'spaces' : 'rooms'}
+                  </span>
+                </span>
+                <span className="shrink-0 text-right">
+                  <span className={cx('block text-lg font-semibold tabular-nums', st.kw > 0.5 ? 'text-ciu' : 'text-save-700')}>
+                    {fmtNum(st.kw, 1)} kW
+                  </span>
+                  <span className="block text-xs text-zinc-500">wasted now</span>
+                </span>
               </button>
             )
           })}
         </div>
 
-        <dl className="mt-4 grid gap-px overflow-hidden rounded-xl border border-zinc-200 bg-zinc-200 sm:grid-cols-3">
-          {AREAS[area].facts.map((f) => (
-            <div key={f.title} className="bg-white px-4 py-3">
-              <dt className="text-xs font-medium text-zinc-500">{f.title}</dt>
-              <dd className="mt-0.5 text-sm">{f.body}</dd>
-            </div>
-          ))}
+        <dl className="mt-3 grid gap-3 sm:grid-cols-3">
+          {AREAS[area].facts.map((f, i) => {
+            const Icon = FACT_ICONS[i] ?? Search
+            return (
+              <div key={f.title} className="card flex gap-3 p-4">
+                <span aria-hidden className={cx('grid size-9 shrink-0 place-items-center rounded-lg', FACT_TINTS[i])}>
+                  <Icon className="size-4" />
+                </span>
+                <div className="min-w-0">
+                  <dt className="text-xs font-medium tracking-wide text-zinc-500 uppercase">{f.title}</dt>
+                  <dd className="mt-0.5 text-sm">
+                    {f.highlight && <span className="font-semibold text-ciu">{f.highlight} </span>}
+                    {f.body}
+                  </dd>
+                </div>
+              </div>
+            )
+          })}
         </dl>
       </div>
 
@@ -337,6 +457,7 @@ export function HuntSimulator() {
                   `QR ${z.code}`,
                   z.isPrivateDormRoom ? 'Private room' : z.hasSmartBms ? 'Smart BMS' : 'Older building, staff check',
                   closed ? 'Faculty closed' : null,
+                  z.lastReportedAt !== null ? 'Reported recently' : null,
                 ].filter(Boolean)
                 return (
                   <li key={z.id}>
@@ -398,6 +519,11 @@ export function HuntSimulator() {
               <p className="mx-auto mt-1 max-w-64 text-sm text-zinc-500">
                 Select a room from the list to see its live usage and send a report.
               </p>
+              {worst && (
+                <button type="button" className="btn btn-secondary mt-4" onClick={() => openZone(worst.id)}>
+                  Start with {worst.name}
+                </button>
+              )}
             </div>
           ) : (
             <>
@@ -531,6 +657,14 @@ export function HuntSimulator() {
                   </ol>
                 )}
 
+                {!problem && preview && !preview.ok && preview.errorCode !== 'AI_REJECTED' && (
+                  <div className="flex gap-3 rounded-lg border border-alert/25 bg-alert-50 p-3 text-sm text-alert-700">
+                    <Clock aria-hidden className="mt-0.5 size-4 shrink-0" />
+                    <p>
+                      <span className="font-semibold">Not possible right now.</span> {preview.errorMessage}
+                    </p>
+                  </div>
+                )}
                 {problem && <ErrorCard code={problem.code} message={problem.message} />}
               </div>
 
@@ -617,8 +751,11 @@ function EventResult({ event }: { event: EnergyEvent }) {
   }
   return (
     <div role="status" className="card flex flex-wrap items-center gap-4 border-save/30 p-4">
-      <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-save-50 text-save-700">
-        <CircleCheck aria-hidden className="size-5" />
+      <span className="relative grid size-10 shrink-0 place-items-center">
+        <span aria-hidden className="ring-burst absolute inset-0 rounded-full bg-save/30" />
+        <span className="pop relative grid size-10 place-items-center rounded-full bg-save text-white">
+          <CircleCheck aria-hidden className="size-5" />
+        </span>
       </span>
       <div className="min-w-0 flex-1">
         <p className="text-sm font-semibold">Report approved · {event.zoneName}</p>
@@ -627,7 +764,9 @@ function EventResult({ event }: { event: EnergyEvent }) {
           <SimBadge />
         </p>
       </div>
-      <p className="text-2xl font-semibold text-save-700 tabular-nums">+{fmtInt(event.pointsAwarded)} CIU</p>
+      <p className="pop text-3xl font-semibold tracking-tight text-save-700 tabular-nums">
+        +<CountUp value={event.pointsAwarded} /> <span className="text-base font-medium">CIU</span>
+      </p>
     </div>
   )
 }

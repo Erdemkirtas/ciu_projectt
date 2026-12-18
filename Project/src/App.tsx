@@ -7,6 +7,8 @@ import { MobileHeader, MobileTabBar, Sidebar } from './components/Navigation'
 import { PAGES } from './components/pages'
 import type { Page } from './components/pages'
 import { SimControlBar } from './components/SimControlBar'
+import { LedgerToasts } from './components/Toasts'
+import { QrSheet } from './components/QrSheet'
 import { SimBadge } from './components/ui'
 import { WalletLedger } from './components/WalletLedger'
 import { useSimStore } from './sim/useSimStore'
@@ -14,6 +16,7 @@ import { useSimStore } from './sim/useSimStore'
 function App() {
   const [page, setPage] = useState<Page>('hunt')
   const [resetKey, setResetKey] = useState(0)
+  const [qrOpen, setQrOpen] = useState(false)
   const setControls = useSimStore((s) => s.setControls)
   const resetSimulation = useSimStore((s) => s.resetSimulation)
 
@@ -39,15 +42,17 @@ function App() {
       >
         Skip to content
       </a>
-      <Sidebar page={page} onNavigate={navigate} onReset={reset} />
+      <Sidebar page={page} onNavigate={navigate} onReset={reset} onOpenQr={() => setQrOpen(true)} />
       <MobileHeader />
       <SimControlBar onReset={reset} />
 
       <main id="main" key={resetKey} className="mx-auto max-w-6xl px-4 pt-6 pb-28 sm:px-6 lg:px-8 lg:pt-8 lg:pb-12">
-        <header className="mb-6">
-          <h1 className="text-2xl font-semibold tracking-tight">{meta.title}</h1>
-          <p className="mt-1 text-sm text-zinc-500">{meta.description}</p>
-        </header>
+        {page !== 'hunt' && page !== 'impact' && (
+          <header className="mb-6">
+            <h1 className="text-2xl font-semibold tracking-tight">{meta.title}</h1>
+            <p className="mt-1 text-sm text-zinc-500">{meta.description}</p>
+          </header>
+        )}
 
         {page === 'hunt' && <HuntSimulator />}
         {page === 'eat' && <CheckoutPos />}
@@ -61,7 +66,9 @@ function App() {
         </footer>
       </main>
 
-      <MobileTabBar page={page} onNavigate={navigate} />
+      <MobileTabBar page={page} onNavigate={navigate} onOpenQr={() => setQrOpen(true)} />
+      {qrOpen && <QrSheet key={`qr-${resetKey}`} onClose={() => setQrOpen(false)} />}
+      <LedgerToasts />
       <AssistantDrawer key={`assistant-${resetKey}`} />
     </div>
   )
