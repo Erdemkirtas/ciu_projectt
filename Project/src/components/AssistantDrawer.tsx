@@ -59,28 +59,29 @@ export function AssistantDrawer() {
         <button
           type="button"
           onClick={() => setOpen(true)}
-          className="btn btn-primary fixed right-4 bottom-20 z-40 lg:bottom-6 min-h-12 rounded-full px-5 shadow-lg shadow-ciu/30 sm:right-6"
+          aria-label="Ask EcoPulse"
+          className="btn btn-primary fixed right-4 bottom-20 z-40 size-11 rounded-full px-0 text-[13px] shadow-md shadow-ciu/25 sm:right-6 sm:size-auto sm:min-h-9 sm:px-3.5 lg:bottom-5"
         >
-          <MessageCircle aria-hidden className="size-5" />
-          Ask EcoPulse
+          <MessageCircle aria-hidden className="size-4" />
+          <span className="hidden sm:inline">Ask EcoPulse</span>
         </button>
       )}
 
       {open && (
         <aside
           aria-labelledby={titleId}
-          className="fixed inset-x-0 bottom-0 z-40 flex max-h-[85dvh] flex-col rounded-t-2xl border border-ink/10 bg-white shadow-2xl sm:inset-x-auto sm:top-0 sm:right-0 sm:bottom-0 sm:max-h-none sm:w-[400px] sm:rounded-none sm:rounded-l-2xl"
+          className="fixed inset-x-0 bottom-0 z-40 flex max-h-[85dvh] flex-col rounded-t-2xl border border-zinc-200 bg-white shadow-2xl sm:inset-x-auto sm:top-0 sm:right-0 sm:bottom-0 sm:max-h-none sm:w-[400px] sm:rounded-none sm:rounded-l-2xl"
         >
-          <header className="flex items-center justify-between gap-3 border-b border-ink/10 p-4">
+          <header className="flex items-center justify-between gap-3 border-b border-zinc-100 p-4">
             <div className="flex items-center gap-3">
-              <span className="grid size-10 place-items-center rounded-xl bg-ciu text-white">
+              <span className="brand-surface grid size-10 place-items-center rounded-xl">
                 <Bot aria-hidden className="size-5" />
               </span>
               <div>
                 <h2 id={titleId} className="font-semibold">
                   EcoPulse Assistant
                 </h2>
-                <p className="text-xs text-slate-600">Answers from the live simulation, offline</p>
+                <p className="text-xs text-zinc-500">Answers from the live simulation, offline</p>
               </div>
             </div>
             <button type="button" className="btn btn-secondary size-11 px-0" aria-label="Close assistant" onClick={() => setOpen(false)}>
@@ -89,20 +90,20 @@ export function AssistantDrawer() {
           </header>
 
           <div ref={listRef} className="flex-1 space-y-3 overflow-y-auto p-4" aria-live="polite">
-            {messages.length === 0 && <p className="text-sm text-slate-600">Pick a question or type your own.</p>}
+            {messages.length === 0 && <p className="text-sm text-zinc-500">Pick a question or type your own.</p>}
             {messages.map((m) => (
               <div key={m.id} className={cx('flex', m.role === 'user' ? 'justify-end' : 'justify-start')}>
                 <div
                   className={cx(
                     'max-w-[85%] rounded-2xl px-3.5 py-2.5 text-sm',
-                    m.role === 'user' ? 'bg-ciu text-white' : 'border border-ink/10 bg-cream text-ink',
+                    m.role === 'user' ? 'bg-ciu text-white' : 'border border-zinc-200 bg-zinc-50 text-ink',
                   )}
                 >
                   <p>{m.text}</p>
                   {m.reply && (
                     <div className="mt-2 flex flex-wrap gap-1.5">
                       {Object.entries(m.reply.supportingMetrics).map(([k, v]) => (
-                        <span key={k} className="rounded-md bg-white px-1.5 py-0.5 font-mono text-[11px] text-slate-700 ring-1 ring-ink/10">
+                        <span key={k} className="rounded-md bg-white px-1.5 py-0.5 font-mono text-[11px] text-zinc-600 ring-1 ring-zinc-200">
                           {k}: {String(v)}
                         </span>
                       ))}
@@ -116,7 +117,7 @@ export function AssistantDrawer() {
             ))}
           </div>
 
-          <div className="space-y-2 border-t border-ink/10 p-4">
+          <div className="space-y-2 border-t border-zinc-100 p-4">
             <div className="flex flex-col gap-1.5">
               {QUICK_QUESTIONS.map((q) => (
                 <button key={q} type="button" className="chip chip-light justify-start py-2 text-left" onClick={() => ask(q)}>
@@ -135,7 +136,7 @@ export function AssistantDrawer() {
                 onChange={(e) => setInput(e.target.value)}
                 placeholder="Ask about waste, points or meals"
                 autoComplete="off"
-                className="min-h-11 min-w-0 flex-1 rounded-xl border border-ink/20 px-3 text-sm"
+                className="field min-h-11 min-w-0 flex-1"
               />
               <button type="submit" className="btn btn-primary size-11 px-0" aria-label="Send question">
                 <Send aria-hidden className="size-4" />
