@@ -46,7 +46,7 @@ All commands are executed inside the Project/ directory:
   - Start as Student A (anon_8f3a1c92, 500 CIU) at 13:35 simulated time.
   - Lower the Break Slider from 15 minutes to 3 minutes.
   - Observe Quick Mode (< 5 min): photo upload is skipped, points scale
-    to 0.75x, distant venues such as Lake View (Sardalya) (6m walk)
+    to 0.75x, distant venues such as Lake View (6m walk)
     lock, and the student is routed directly to Faculty Canteens (1m).
 
 [0:12 - 0:26] AI Vision Waste Report & Smart BMS Soft Shutdown:
@@ -59,7 +59,7 @@ All commands are executed inside the Project/ directory:
     Soli Private Room 302 (DRM-SOL-R302) to show the Privacy Block.
 
 [0:26 - 0:42] Dining QR Redemption & Anti-Replay Cashier Check:
-  - Open Lake View (Sardalya) during its 13:30-14:00 Green Rescue
+  - Open Lake View during its 13:30-14:00 Green Rescue
     window (or Faculty Canteens) to mint a single-use 900s QR voucher
     (Instant Discount 250-1500 CIU at 25 CIU/TRY, 20% cap; or switch
     to Student B with 6,500 CIU for Full Meal at 20 CIU/TRY).

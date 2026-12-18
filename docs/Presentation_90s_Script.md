@@ -14,9 +14,9 @@
 ---
 
 ### [0:15 – 0:32] A→B Constraint & Quick Mode Routing
-**[ACTION]:** Drag the Break Time slider from `15 min` down to `3 min`. Show Quick Mode badge (`0.75x`), locked distant venues (`Lake View (Sardalya)`), and `Faculty Canteens` highlighted at 1-minute walk.
+**[ACTION]:** Drag the Break Time slider from `15 min` down to `3 min`. Show Quick Mode badge (`0.75x`), locked distant venues (`Lake View`), and `Faculty Canteens` highlighted at 1-minute walk.
 
-> "Our core design constraint is student break time from A to B. When a student only has a 3-minute break, EcoPulse switches to Quick Mode: it skips the photo step, scales points to 0.75x, locks distant venues like Lake View (Sardalya), and routes them straight to Faculty Canteens—just a one-minute walk away."
+> "Our core design constraint is student break time from A to B. When a student only has a 3-minute break, EcoPulse switches to Quick Mode: it skips the photo step, scales points to 0.75x, locks distant venues like Lake View, and routes them straight to Faculty Canteens—just a one-minute walk away."
 
 ---
 
@@ -28,7 +28,7 @@
 ---
 
 ### [0:52 – 1:10] Student + Environmental Benefits & Escrow Surplus
-**[ACTION]:** Redeem a Green Rescue / Discount QR voucher at `Lake View (Sardalya)`, scan once in Cashier Simulator, and switch to Admin View to click `Approve & Distribute` on the 5 CIU dormitories (`Bufavento`, `Hilarion`, `Kantara`, `Soli`, `Empty Annex`).
+**[ACTION]:** Redeem a Green Rescue / Discount QR voucher at `Lake View`, scan once in Cashier Simulator, and switch to Admin View to click `Approve & Distribute` on the 5 CIU dormitories (`Bufavento`, `Hilarion`, `Kantara`, `Soli`, `Empty Annex`).
 
 > "Students earn instant dining discounts or Green Rescue surplus meals at eight ISO-certified CIU venues, with anti-replay QR vouchers. Environmentally, each report and rescued meal avoids kilowatt-hours, CO2, and food waste—while our 50% escrow cap and monthly dorm pools guarantee positive university net surplus."
 

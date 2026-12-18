@@ -171,7 +171,7 @@ export function simulateRagAssistant(question: string, state: SimStoreState): As
     const answer =
       liveBalance >= fullMealCostCiu
         ? `[SIMULATED] Yes. ${activeUser?.anonymousHash ?? activeUserId} has a live balance of ${liveBalance} CIU. At ${timeLabel} (${breakMinutes}m break), a Full Meal at ${cheapest.name} (${cheapest.avgPriceTry} TRY) costs ${fullMealCostCiu} CIU (max ${SIM_CONFIG.fullMealMonthlyLimit}/month). Instant Discounts also run from ${SIM_CONFIG.discountMinCiu} CIU (25 CIU/TRY, 20% cap).`
-        : `[SIMULATED] Not yet for a Full Meal. ${activeUser?.anonymousHash ?? activeUserId} currently holds ${liveBalance} CIU, while a Full Meal at ${cheapest.name} (${cheapest.avgPriceTry} TRY) requires ${fullMealCostCiu} CIU${lakeView ? ` and Lake View (Sardalya) requires ${lakeViewCiu} CIU` : ''}. You can still claim an Instant Discount starting at ${SIM_CONFIG.discountMinCiu} CIU (up to ${maxDiscountTry} TRY off at ${cheapest.name}).`
+        : `[SIMULATED] Not yet for a Full Meal. ${activeUser?.anonymousHash ?? activeUserId} currently holds ${liveBalance} CIU, while a Full Meal at ${cheapest.name} (${cheapest.avgPriceTry} TRY) requires ${fullMealCostCiu} CIU${lakeView ? ` and Lake View requires ${lakeViewCiu} CIU` : ''}. You can still claim an Instant Discount starting at ${SIM_CONFIG.discountMinCiu} CIU (up to ${maxDiscountTry} TRY off at ${cheapest.name}).`
 
     return {
       answer,
@@ -206,7 +206,7 @@ export function simulateRagAssistant(question: string, state: SimStoreState): As
       rescueVenues.length > 0 ? rescueVenues.map((v) => v.name).join(', ') : 'none active at this hour'
 
     const answer = isQuickMode
-      ? `[SIMULATED] At ${timeLabel} with a ${breakMinutes}-minute break (< ${SIM_CONFIG.quickModeThresholdMinutes} min), Quick Mode is active: the photo verification step is skipped, points scale by ${SIM_CONFIG.quickModeMultiplier}x (combined ${effectiveMultiplier}x in ${campusState}), and far venues like Lake View (Sardalya) (6m walk) lock. Reachable open venues (${reachableOpenVenues.length}/${openVenues.length} open): ${reachableNames}. Green Rescue active now: ${rescueNames}.`
+      ? `[SIMULATED] At ${timeLabel} with a ${breakMinutes}-minute break (< ${SIM_CONFIG.quickModeThresholdMinutes} min), Quick Mode is active: the photo verification step is skipped, points scale by ${SIM_CONFIG.quickModeMultiplier}x (combined ${effectiveMultiplier}x in ${campusState}), and far venues like Lake View (6m walk) lock. Reachable open venues (${reachableOpenVenues.length}/${openVenues.length} open): ${reachableNames}. Green Rescue active now: ${rescueNames}.`
       : `[SIMULATED] At ${timeLabel} with a ${breakMinutes}-minute break, Full Mode (${effectiveMultiplier}x in ${campusState}) is active. ${reachableOpenVenues.length} of ${openVenues.length} open venues are reachable: ${reachableNames}. Green Rescue active now: ${rescueNames}.`
 
     return {

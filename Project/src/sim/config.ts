@@ -69,7 +69,7 @@ export const SEED_USERS: UserProfile[] = [
 export const CIU_VENUES: Venue[] = [
   {
     id: 'venue_lake_view',
-    name: 'Lake View (Sardalya)',
+    name: 'Lake View',
     area: 'Central Campus Lakeside',
     openHour: 7,
     closeHour: 19.5,
