@@ -167,10 +167,72 @@ export type ActionResult<T = unknown> = {
   errorMessage?: string
 }
 
-// PROVISIONAL: the Phase 0 spec was cut off after `tariff`.
-// Only the fields named by the global rules are here; confirm the full shape before pushing main.
 export type SimConfig = {
   dataOrigin: DataOrigin
   tariffTryPerKwh: number
   co2KgPerKwh: number
+  discountRateCiuPerTry: number
+  fullMealRateCiuPerTry: number
+  discountMinCiu: number
+  discountStepCiu: number
+  discountMaxCiu: number
+  discountMaxPercent: number
+  fullMealMonthlyLimit: number
+  escrowMaxPayoutRatio: number
+  foodRescueKgPerMeal: number
+  foodCo2KgPerKg: number
+  facultyOpenHour: number
+  facultyCloseHour: number
+  zoneCooldownMinutes: number
+  weeklyEarnCap: number
+  qrTtlSeconds: number
+  quickModeThresholdMinutes: number
+  quickModeMultiplier: number
+  cleanExitPoints: number
+  peerCosignPoints: number
+  campusStates: Record<CampusState, number>
+  basePoints: { facultySignal: number; facultyEmptyRoom: number; dormBonus: number }
+  dormMonthlyPolicy: {
+    perPersonLimitKwh: number
+    minActiveKwhFloor: number
+    dormRewardPool: number
+    monthlyBonusPool: number
+  }
+}
+
+export type SimStoreState = {
+  controls: SimControls
+  users: UserProfile[]
+  zones: Zone[]
+  venues: Venue[]
+  events: EnergyEvent[]
+  ledger: LedgerEntry[]
+  vouchers: RedemptionVoucher[]
+  dormReadings: DormMonthlyReading[]
+  merchantSettlementTry: Record<string, number>
+  activeSoftShutdownEventId: string | null
+}
+
+export type SimStoreActions = {
+  setControls: (partial: Partial<SimControls>) => void
+  getUserBalance: (userId: 'user_1' | 'user_2') => number
+  getWeeklyEarned: (userId: 'user_1' | 'user_2') => number
+  getMonthlyFullMealsUsed: (userId: 'user_1' | 'user_2') => number
+  submitReport: (payload: {
+    zoneId: string
+    mode: ReportMode
+    cosigned: boolean
+    visionResult?: VisionResult
+  }) => ActionResult<EnergyEvent>
+  confirmStaffFallback: (eventId: string) => ActionResult<EnergyEvent>
+  overrideSoftShutdown: (eventId: string) => ActionResult<EnergyEvent>
+  createVoucher: (payload: {
+    venueId: string
+    mealPriceTry: number
+    redemptionType: RedemptionType
+    requestedPoints: number
+  }) => ActionResult<RedemptionVoucher>
+  confirmCashierVoucher: (code: string) => ActionResult<RedemptionVoucher>
+  approveAndDistributeDorms: () => ActionResult<DormMonthlyReading[]>
+  resetSimulation: () => void
 }
