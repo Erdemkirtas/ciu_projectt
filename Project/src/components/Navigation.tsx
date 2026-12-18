@@ -80,22 +80,17 @@ export function UserSwitcher({ onBrand = false }: { onBrand?: boolean }) {
   )
 }
 
-function usePendingQr(): boolean {
-  return useSimStore((s) => s.vouchers.some((v) => v.userId === s.controls.activeUserId && v.status === 'PENDING'))
-}
-
 export function Sidebar({
   page,
   onNavigate,
   onReset,
-  onOpenQr,
+  onScan,
 }: {
   page: Page
   onNavigate: (p: Page) => void
   onReset: () => void
-  onOpenQr: () => void
+  onScan: () => void
 }) {
-  const pending = usePendingQr()
   return (
     <aside className="brand-surface-v fixed inset-y-0 left-0 z-30 hidden w-64 flex-col lg:flex">
       <div className="flex h-[4.5rem] shrink-0 items-center px-5">
@@ -105,12 +100,11 @@ export function Sidebar({
       <div className="px-4 pt-4">
         <button
           type="button"
-          onClick={onOpenQr}
-          className="btn relative w-full bg-white text-ciu-700 shadow-[0_6px_18px_-8px_rgb(0_0_0/0.6)] hover:bg-ciu-50"
+          onClick={onScan}
+          className="btn w-full bg-white text-ciu-700 shadow-[0_6px_18px_-8px_rgb(0_0_0/0.6)] hover:bg-ciu-50"
         >
           <QrCode aria-hidden className="size-4" />
-          {pending ? 'Show my QR voucher' : 'Pay with QR'}
-          {pending && <span aria-hidden className="absolute top-2 right-2 size-2 rounded-full bg-ember" />}
+          Scan room QR
         </button>
       </div>
       <nav aria-label="Main" className="flex-1 space-y-6 overflow-y-auto px-3 py-5">
@@ -177,8 +171,7 @@ export function MobileHeader() {
   )
 }
 
-export function MobileTabBar({ page, onNavigate, onOpenQr }: { page: Page; onNavigate: (p: Page) => void; onOpenQr: () => void }) {
-  const pending = usePendingQr()
+export function MobileTabBar({ page, onNavigate, onScan }: { page: Page; onNavigate: (p: Page) => void; onScan: () => void }) {
   const item = (p: Page, label: string) => {
     const Icon = PAGES[p].icon
     const active = p === page
@@ -208,12 +201,11 @@ export function MobileTabBar({ page, onNavigate, onOpenQr }: { page: Page; onNav
       <div className="flex justify-center">
         <button
           type="button"
-          onClick={onOpenQr}
-          aria-label={pending ? 'Show my QR voucher' : 'Pay with QR'}
+          onClick={onScan}
+          aria-label="Scan room QR"
           className="brand-surface relative -mt-5 grid size-14 place-items-center rounded-full shadow-[0_8px_20px_-6px_rgb(139_34_54/0.7)] ring-4 ring-white transition active:scale-95"
         >
           <QrCode aria-hidden className="size-6" />
-          {pending && <span aria-hidden className="absolute top-1 right-1 size-3 rounded-full bg-ember ring-2 ring-white" />}
         </button>
       </div>
       {item('wallet', 'Wallet')}

@@ -8,7 +8,7 @@ import { PAGES } from './components/pages'
 import type { Page } from './components/pages'
 import { SimControlBar } from './components/SimControlBar'
 import { LedgerToasts } from './components/Toasts'
-import { QrSheet } from './components/QrSheet'
+import { RoomScanner } from './components/RoomScanner'
 import { SimBadge } from './components/ui'
 import { WalletLedger } from './components/WalletLedger'
 import { useSimStore } from './sim/useSimStore'
@@ -16,7 +16,8 @@ import { useSimStore } from './sim/useSimStore'
 function App() {
   const [page, setPage] = useState<Page>('hunt')
   const [resetKey, setResetKey] = useState(0)
-  const [qrOpen, setQrOpen] = useState(false)
+  const [scanOpen, setScanOpen] = useState(false)
+  const [huntFocus, setHuntFocus] = useState<{ zoneId: string | null; n: number }>({ zoneId: null, n: 0 })
   const setControls = useSimStore((s) => s.setControls)
   const resetSimulation = useSimStore((s) => s.resetSimulation)
 
@@ -32,6 +33,13 @@ function App() {
     setResetKey((k) => k + 1)
   }
 
+  const openPhotoReport = (zoneId: string) => {
+    const zone = useSimStore.getState().zones.find((z) => z.id === zoneId)
+    if (zone) setControls({ zoneMode: zone.zoneType === 'DORM' ? 'DORM' : 'FACULTY' })
+    setHuntFocus((f) => ({ zoneId, n: f.n + 1 }))
+    navigate('hunt')
+  }
+
   const meta = PAGES[page]
 
   return (
@@ -42,7 +50,7 @@ function App() {
       >
         Skip to content
       </a>
-      <Sidebar page={page} onNavigate={navigate} onReset={reset} onOpenQr={() => setQrOpen(true)} />
+      <Sidebar page={page} onNavigate={navigate} onReset={reset} onScan={() => setScanOpen(true)} />
       <MobileHeader />
       <SimControlBar onReset={reset} />
 
@@ -54,7 +62,9 @@ function App() {
           </header>
         )}
 
-        {page === 'hunt' && <HuntSimulator />}
+        {page === 'hunt' && (
+          <HuntSimulator key={`hunt-${huntFocus.n}`} initialZoneId={huntFocus.zoneId} onScan={() => setScanOpen(true)} />
+        )}
         {page === 'eat' && <CheckoutPos />}
         {page === 'wallet' && <WalletLedger onSpend={() => navigate('eat')} />}
         {page === 'impact' && <AdminImpact />}
@@ -66,8 +76,8 @@ function App() {
         </footer>
       </main>
 
-      <MobileTabBar page={page} onNavigate={navigate} onOpenQr={() => setQrOpen(true)} />
-      {qrOpen && <QrSheet key={`qr-${resetKey}`} onClose={() => setQrOpen(false)} />}
+      <MobileTabBar page={page} onNavigate={navigate} onScan={() => setScanOpen(true)} />
+      {scanOpen && <RoomScanner key={`scan-${resetKey}`} onClose={() => setScanOpen(false)} onPhotoReport={openPhotoReport} />}
       <LedgerToasts />
       <AssistantDrawer key={`assistant-${resetKey}`} />
     </div>

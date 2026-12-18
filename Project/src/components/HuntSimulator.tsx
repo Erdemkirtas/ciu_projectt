@@ -13,6 +13,7 @@ import {
   ImageUp,
   Lock,
   Power,
+  QrCode,
   ScanLine,
   Search,
   ShieldCheck,
@@ -117,7 +118,7 @@ function Step({ n, done, title, children }: { n: number; done: boolean; title: s
   )
 }
 
-export function HuntSimulator() {
+export function HuntSimulator({ initialZoneId = null, onScan }: { initialZoneId?: string | null; onScan?: () => void }) {
   const zones = useSimStore((s) => s.zones)
   const events = useSimStore((s) => s.events)
   const dormReadings = useSimStore((s) => s.dormReadings)
@@ -131,7 +132,7 @@ export function HuntSimulator() {
   const confirmStaffFallback = useSimStore((s) => s.confirmStaffFallback)
   const overrideSoftShutdown = useSimStore((s) => s.overrideSoftShutdown)
 
-  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [selectedId, setSelectedId] = useState<string | null>(initialZoneId)
   const [scan, setScan] = useState<Scan>({ state: 'idle' })
   const [cosigned, setCosigned] = useState(false)
   const [cleanExit, setCleanExit] = useState(false)
@@ -167,6 +168,10 @@ export function HuntSimulator() {
   useEffect(() => {
     if (lastEvent) topRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
   }, [lastEvent])
+
+  useEffect(() => {
+    if (initialZoneId) requestAnimationFrame(() => panelRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }))
+  }, [initialZoneId])
 
   const previewUrl = scan.state === 'idle' ? null : scan.previewUrl
   useEffect(() => {
@@ -280,7 +285,8 @@ export function HuntSimulator() {
           Energy hunt
         </h1>
         <p className="mt-2 max-w-xl text-white/85">
-          Find rooms burning power with nobody inside. Report them, they power down, and you eat for it.
+          Spot a room burning power with nobody inside, switch it off and scan the QR on the door. CIU saves energy, you
+          earn points for meals.
         </p>
 
         <dl className="mt-6 grid max-w-2xl grid-cols-3 gap-3">
@@ -309,6 +315,16 @@ export function HuntSimulator() {
             <button type="button" className="btn btn-neon min-h-11 px-4" onClick={() => openZone(worst.id)}>
               Report the worst room: {worst.name}
               <ArrowRight aria-hidden className="size-4" />
+            </button>
+          )}
+          {onScan && (
+            <button
+              type="button"
+              className="btn min-h-11 bg-white/10 px-4 text-white ring-1 ring-white/25 hover:bg-white/20"
+              onClick={onScan}
+            >
+              <QrCode aria-hidden className="size-4" />
+              Scan room QR
             </button>
           )}
           {goal.venue && (
