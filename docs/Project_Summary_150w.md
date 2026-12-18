@@ -1,0 +1,5 @@
+# CIU EcoPulse — Project Summary
+
+CIU EcoPulse is a closed-loop campus sustainability simulation built for the CIU Inter-University Hackathon 2026 at Cyprus International University. Idle classrooms and laboratories waste electricity, while campus dining venues generate end-of-service surplus food. EcoPulse turns verified energy conservation into campus dining rewards inside a zero-backend, zero-API-key browser PWA, tagging every modeled tariff (7.00 TRY/kWh), carbon factor (0.45 kg CO2/kWh), and savings figure as [SIMULATED].
+
+Students report empty high-waste rooms via a 500 ms simulated AI Vision check or a break-aware Quick Mode (0.75x under five minutes, routing users to Faculty Canteens instead of distant venues). Smart BMS blocks trigger soft shutdowns; legacy wings route to Staff Fallback; private dorm rooms remain strictly blocked under anonymous IDs with zero GPS. A double-entry ledger, 50% escrow cap, anti-replay QR vouchers across eight ISO-certified CIU venues, monthly dorm pools, and a live RAG assistant guarantee positive university net surplus.
