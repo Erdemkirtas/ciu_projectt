@@ -1,1 +1,123 @@
+@import url('https://fonts.googleapis.com/css2?family=Lexend+Tera:wght@500;600&family=Readex+Pro:wght@400;500;600;700&display=swap');
 @import "tailwindcss";
+
+/* CIU brand (ciu.edu.tr): violet, neon green, cream, ink. Semantic tones from the EcoPulse spec.
+   Text always uses the -700 shade on tints so every pair clears WCAG AA 4.5:1. */
+@theme {
+  --font-sans: "Readex Pro", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "Lexend Tera", "Readex Pro", ui-sans-serif, system-ui, sans-serif;
+
+  --color-ciu: #5c1fe2;
+  --color-ciu-50: #f3eefe;
+  --color-ciu-100: #e6dcfc;
+  --color-ciu-700: #4a16ba;
+  --color-neon: #17ff74;
+  --color-cream: #fffcf2;
+  --color-ink: #2e2e2e;
+
+  --color-save: #059669;
+  --color-save-50: #ecfdf5;
+  --color-save-700: #047857;
+  --color-alert: #d97706;
+  --color-alert-50: #fffbeb;
+  --color-alert-700: #b45309;
+  --color-danger: #dc2626;
+  --color-danger-50: #fef2f2;
+  --color-danger-700: #b91c1c;
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    @apply bg-cream font-sans text-ink antialiased;
+  }
+  :focus-visible {
+    outline: 3px solid var(--color-ciu);
+    outline-offset: 2px;
+  }
+  .on-dark :focus-visible {
+    outline-color: var(--color-neon);
+  }
+}
+
+@layer components {
+  .btn {
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold transition duration-150 select-none;
+  }
+  .btn:active:not(:disabled) {
+    transform: scale(0.98);
+  }
+  .btn:disabled {
+    @apply cursor-not-allowed opacity-50;
+  }
+  .btn-primary {
+    @apply bg-ciu text-white hover:bg-ciu-700;
+  }
+  .btn-secondary {
+    @apply border border-ink/15 bg-white text-ink hover:border-ciu/40 hover:bg-ciu-50;
+  }
+
+  .chip {
+    @apply inline-flex min-h-11 items-center gap-1.5 rounded-lg border px-3 text-sm font-medium transition duration-150 sm:min-h-9;
+  }
+  .chip:active {
+    transform: scale(0.97);
+  }
+  .chip-light {
+    @apply border-ink/15 bg-white text-ink hover:border-ciu/40 hover:bg-ciu-50 aria-pressed:border-ciu aria-pressed:bg-ciu aria-pressed:text-white;
+  }
+  .chip-dark {
+    @apply border-white/20 bg-white/5 text-white hover:border-white/40 hover:bg-white/10 aria-pressed:border-neon aria-pressed:bg-neon aria-pressed:text-ink;
+  }
+
+  .lift {
+    @apply transition duration-200;
+  }
+  .lift:hover:not([aria-disabled='true']) {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 24px -12px rgb(46 46 46 / 0.25);
+  }
+
+  .scan-line {
+    animation: scan 1.4s ease-in-out infinite alternate;
+  }
+  .pulse-dot {
+    animation: pulse-dot 1.6s ease-in-out infinite;
+  }
+}
+
+@keyframes scan {
+  from {
+    top: 0%;
+  }
+  to {
+    top: calc(100% - 3px);
+  }
+}
+
+@keyframes pulse-dot {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+  .lift:hover,
+  .btn:active,
+  .chip:active {
+    transform: none !important;
+  }
+}
