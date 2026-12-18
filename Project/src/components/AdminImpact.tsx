@@ -245,7 +245,8 @@ export function AdminImpact() {
             <ul className="mt-4 space-y-4">
               {state.dormReadings.map((r) => {
                 const res = DORM_RESULT[r.eligibility]
-                const max = r.limitKwh * 1.5
+                const limit = policy.perPersonLimitKwh
+                const max = limit * 1.5
                 return (
                   <li key={r.id}>
                     <div className="flex items-center justify-between gap-3 text-sm">
@@ -254,7 +255,7 @@ export function AdminImpact() {
                     </div>
                     <div className="relative mt-2 h-1.5 rounded-full bg-zinc-100" aria-hidden>
                       <div className={cx('h-full rounded-full', res.bar)} style={{ width: `${Math.min(100, (r.perPersonKwh / max) * 100)}%` }} />
-                      <div className="absolute -top-1 h-3.5 w-px bg-ink" style={{ left: `${(r.limitKwh / max) * 100}%` }} />
+                      <div className="absolute -top-1 h-3.5 w-px bg-ink" style={{ left: `${(limit / max) * 100}%` }} />
                     </div>
                     <p className="mt-1 flex justify-between gap-2 text-xs text-zinc-500 tabular-nums">
                       <span>

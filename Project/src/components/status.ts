@@ -1,5 +1,6 @@
 import { SIM_CONFIG } from '../sim/config'
-import type { DormMonthlyReading, LedgerEntry, RedemptionType, Venue, Zone } from '../sim/types'
+import { evaluateReport } from '../sim/engine'
+import type { DormMonthlyReading, LedgerEntry, RedemptionType, SimControls, Venue, Zone } from '../sim/types'
 import type { Tone } from './ui'
 
 export const ZONE_STATUS: Record<Zone['status'], { tone: Tone; label: string; bar: string }> = {
@@ -37,4 +38,21 @@ export const TYPE_LABEL: Record<RedemptionType, string> = {
   DISCOUNT: 'Instant Discount',
   FULL_MEAL: 'Full Meal',
   GREEN_RESCUE: 'Green Rescue Meal',
+}
+
+/** Points a fresh report on this kind of room pays under the current scenario, straight from the engine. */
+export function reportPoints(zone: Zone | undefined, controls: SimControls): number {
+  if (!zone) return 0
+  const r = evaluateReport({
+    zone: { ...zone, lastReportedAt: null, isPrivateDormRoom: false },
+    userId: controls.activeUserId,
+    mode: 'DETAILED',
+    cosigned: false,
+    campusState: controls.campusState,
+    simulatedHour: (SIM_CONFIG.facultyOpenHour + SIM_CONFIG.facultyCloseHour) / 2,
+    breakMinutes: controls.breakMinutes,
+    weeklyEarned: 0,
+    now: 0,
+  })
+  return r.ok && r.data ? r.data.pointsAwarded : 0
 }

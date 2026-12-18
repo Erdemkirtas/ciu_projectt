@@ -28,7 +28,7 @@ import { useSimStore } from '../sim/useSimStore'
 import { cx, fmtCountdown, fmtHour, fmtInt, fmtNum, fmtTry } from './format'
 import { CiuLogo } from './CiuLogo'
 import { CountUp } from './CountUp'
-import { DORM_RESULT, ZONE_STATUS, mealGoal } from './status'
+import { DORM_RESULT, ZONE_STATUS, mealGoal, reportPoints } from './status'
 import { ErrorCard, SimBadge, Status } from './ui'
 
 type Problem = { code: string; message: string }
@@ -56,7 +56,7 @@ const AREAS: Record<Area, { label: string; short: string; icon: typeof Graduatio
         title: 'When',
         body: `Faculty hours only, ${fmtHour(SIM_CONFIG.facultyOpenHour)}–${fmtHour(SIM_CONFIG.facultyCloseHour)}. At night the building system takes over.`,
       },
-      { title: 'Reward', highlight: `${SIM_CONFIG.basePoints.facultyEmptyRoom} CIU`, body: 'per verified empty room, paid right away.' },
+      { title: 'Reward', highlight: 'PER_REPORT', body: 'per switched-off room, paid right away.' },
     ],
   },
   DORM: {
@@ -242,9 +242,12 @@ export function HuntSimulator({ initialZoneId = null, onScan }: { initialZoneId?
     zone && !locked && (quick || scan.state === 'done')
       ? evaluateReport({
           zone,
+          userId: controls.activeUserId,
           mode,
           cosigned: !quick && cosigned,
-          controls,
+          campusState: controls.campusState,
+          simulatedHour: controls.simulatedHour,
+          breakMinutes: controls.breakMinutes,
           weeklyEarned,
           now,
           visionResult: scan.state === 'done' ? scan.result : undefined,
@@ -261,8 +264,9 @@ export function HuntSimulator({ initialZoneId = null, onScan }: { initialZoneId?
   const campus = { FACULTY: statsOf('FACULTY'), DORM: statsOf('DORM') }
   const allKw = campus.FACULTY.kw + campus.DORM.kw
   const allWasting = campus.FACULTY.wasting + campus.DORM.wasting
-  const perReport = Math.round(
-    SIM_CONFIG.basePoints.facultyEmptyRoom * SIM_CONFIG.campusStates[controls.campusState] * (quick ? SIM_CONFIG.quickModeMultiplier : 1),
+  const perReport = reportPoints(
+    zones.find((z) => (area === 'DORM' ? z.zoneType === 'DORM' && !z.isPrivateDormRoom : z.zoneType !== 'DORM')),
+    controls,
   )
   const goal = mealGoal(balance, venues)
   const worst = visible.find((z) => !locked0(z) && wasteOf(z) > 0.5) ?? null
@@ -400,7 +404,9 @@ export function HuntSimulator({ initialZoneId = null, onScan }: { initialZoneId?
                 <div className="min-w-0">
                   <dt className="text-xs font-medium tracking-wide text-zinc-500 uppercase">{f.title}</dt>
                   <dd className="mt-0.5 text-sm">
-                    {f.highlight && <span className="font-semibold text-ciu">{f.highlight} </span>}
+                    {f.highlight && (
+                      <span className="font-semibold text-ciu">{f.highlight === 'PER_REPORT' ? `${perReport} CIU` : f.highlight} </span>
+                    )}
                     {f.body}
                   </dd>
                 </div>
@@ -727,7 +733,8 @@ function DormStandings({ readings }: { readings: DormMonthlyReading[] }) {
       <ul className="divide-y divide-zinc-100">
         {readings.map((r) => {
           const res = DORM_RESULT[r.eligibility]
-          const max = r.limitKwh * 1.5
+          const limitPerPerson = POLICY.perPersonLimitKwh
+          const max = limitPerPerson * 1.5
           return (
             <li key={r.id} className="px-5 py-3.5">
               <div className="flex items-center justify-between gap-3">
@@ -736,10 +743,10 @@ function DormStandings({ readings }: { readings: DormMonthlyReading[] }) {
               </div>
               <div className="relative mt-2 h-1.5 rounded-full bg-zinc-100" aria-hidden>
                 <div className={cx('h-full rounded-full', res.bar)} style={{ width: `${Math.min(100, (r.perPersonKwh / max) * 100)}%` }} />
-                <div className="absolute -top-1 h-3.5 w-px bg-ink" style={{ left: `${(r.limitKwh / max) * 100}%` }} />
+                <div className="absolute -top-1 h-3.5 w-px bg-ink" style={{ left: `${(limitPerPerson / max) * 100}%` }} />
               </div>
               <p className="mt-1.5 text-xs text-zinc-500 tabular-nums">
-                {fmtNum(r.perPersonKwh, 1)} kWh per student · limit {fmtInt(r.limitKwh)} · {fmtInt(r.studentCount)} students
+                {fmtNum(r.perPersonKwh, 1)} kWh per student · limit {fmtInt(limitPerPerson)} · {fmtInt(r.studentCount)} students
               </p>
             </li>
           )

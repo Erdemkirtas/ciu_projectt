@@ -1,7 +1,7 @@
 import { useId, useState } from 'react'
 import { BadgeCheck, Footprints, Leaf, Lock, Percent, QrCode, Ticket, Utensils } from 'lucide-react'
 import { SIM_CONFIG } from '../sim/config'
-import { calculateRedemption, isVenueOpen, isVenueReachable } from '../sim/engine'
+import { calculateRedemption, computeImpactMetrics, isVenueOpen, isVenueReachable } from '../sim/engine'
 import type { RedemptionType, RedemptionVoucher, Venue } from '../sim/types'
 import { useSimStore } from '../sim/useSimStore'
 import { cx, fmtCiu, fmtClockTime, fmtHour, fmtTry } from './format'
@@ -23,9 +23,8 @@ function hours(v: Venue): string {
 }
 
 export function CheckoutPos() {
-  const venues = useSimStore((s) => s.venues)
-  const vouchers = useSimStore((s) => s.vouchers)
-  const controls = useSimStore((s) => s.controls)
+  const state = useSimStore()
+  const { venues, vouchers, controls, merchantSettlementTry } = state
   const balance = useSimStore((s) => s.getUserBalance(s.controls.activeUserId))
   const fullMealsUsed = useSimStore((s) => s.getMonthlyFullMealsUsed(s.controls.activeUserId))
   const createVoucher = useSimStore((s) => s.createVoucher)
@@ -36,6 +35,7 @@ export function CheckoutPos() {
   const [requested, setRequested] = useState(500)
   const [problem, setProblem] = useState<Problem | null>(null)
   const [voucherId, setVoucherId] = useState<string | null>(null)
+  const [now] = useState(() => Date.now())
   const sliderId = useId()
 
   const venue = venues.find((v) => v.id === venueId) ?? venues[0]
@@ -47,6 +47,10 @@ export function CheckoutPos() {
   const myVouchers = vouchers.filter((v) => v.userId === activeUserId).slice().reverse()
   const reserved = myVouchers.filter((v) => v.status === 'PENDING').reduce((s, v) => s + v.usedPoints, 0)
   const available = balance - reserved
+  const escrowBudget = computeImpactMetrics(state).universitySavedTry * SIM_CONFIG.escrowMaxPayoutRatio
+  const settledTry = Object.values(merchantSettlementTry).reduce((s, v) => s + v, 0)
+  const pendingTry = vouchers.filter((v) => v.status === 'PENDING').reduce((s, v) => s + v.discountTry, 0)
+  const escrowAvailableTry = Math.max(0, escrowBudget - settledTry - pendingTry)
 
   const capByPercent =
     Math.floor(((price * SIM_CONFIG.discountMaxPercent) / 100) * SIM_CONFIG.discountRateCiuPerTry / SIM_CONFIG.discountStepCiu) *
@@ -56,13 +60,17 @@ export function CheckoutPos() {
 
   const quoteFor = (type: RedemptionType) =>
     calculateRedemption({
+      userId: activeUserId,
       venue,
       mealPriceTry: price,
       redemptionType: type,
       requestedPoints: points,
-      availablePoints: available,
-      fullMealsUsed,
-      hour,
+      userBalance: available,
+      monthlyFullMealsUsed: fullMealsUsed,
+      simulatedHour: hour,
+      breakMinutes,
+      escrowAvailableTry,
+      now,
     })
   const quote = quoteFor(tab)
   const overBudget = quote.ok && quote.data ? quote.data.finalPriceTry > budgetTry : false

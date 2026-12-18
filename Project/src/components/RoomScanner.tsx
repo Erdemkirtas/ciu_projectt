@@ -60,7 +60,17 @@ export function RoomScanner({ onClose, onPhotoReport }: { onClose: () => void; o
   const found = step.kind === 'found' ? (zones.find((z) => z.id === step.zoneId) ?? null) : null
   const preview =
     found && step.kind === 'found'
-      ? evaluateReport({ zone: found, mode: quick ? 'QUICK' : 'DETAILED', cosigned: false, controls, weeklyEarned, now: step.at })
+      ? evaluateReport({
+          zone: found,
+          userId: controls.activeUserId,
+          mode: quick ? 'QUICK' : 'DETAILED',
+          cosigned: false,
+          campusState: controls.campusState,
+          simulatedHour: controls.simulatedHour,
+          breakMinutes: controls.breakMinutes,
+          weeklyEarned,
+          now: step.at,
+        })
       : null
 
   function switchedOff() {
@@ -229,14 +239,14 @@ export function RoomScanner({ onClose, onPhotoReport }: { onClose: () => void; o
                     <Camera aria-hidden className="size-4" />
                     Prove it with a photo
                   </span>
-                  <span className="text-zinc-500 tabular-nums">
-                    up to +{Math.round(SIM_CONFIG.basePoints.facultyEmptyRoom * SIM_CONFIG.campusStates[controls.campusState])} CIU
-                  </span>
+                  <span className="text-xs text-zinc-500">AI check</span>
                 </button>
                 <p className="text-xs text-zinc-500">
                   {quick
                     ? `Short break: quick report at ${SIM_CONFIG.quickModeMultiplier}x points.`
-                    : 'Scan alone is a signal report. A photo checked by the AI earns the full room reward.'}
+                    : found.hasSmartBms
+                      ? 'The building system confirms it and the points land right away.'
+                      : 'Older building: floor staff confirm it, then the points land.'}
                 </p>
               </div>
             )}
