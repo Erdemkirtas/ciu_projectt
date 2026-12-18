@@ -111,7 +111,6 @@ export function CheckoutPos() {
       title: 'Full Meal',
       body: `The whole meal in points. ${SIM_CONFIG.fullMealRateCiuPerTry} CIU = 1 TRY, ${SIM_CONFIG.fullMealMonthlyLimit} per month.`,
       icon: Utensils,
-      badge: '20% Loyalty Bonus!',
     },
     {
       value: 'GREEN_RESCUE',
