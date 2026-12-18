@@ -3,7 +3,13 @@
 
 import { create } from 'zustand'
 import { CIU_VENUES, CIU_ZONES, SEED_DORM_READINGS, SEED_USERS, SIM_CONFIG } from './config'
-import { calculateRedemption, evaluateReport, isVenueOpen, isVenueReachable, runDormMonthlyDistribution } from './engine'
+import {
+  calculateRedemption,
+  computeImpactMetrics,
+  evaluateReport,
+  generateVoucherCode,
+  runDormMonthlyDistribution,
+} from './engine'
 import type { EnergyEvent, LedgerEntry, RedemptionVoucher, SimStoreActions, SimStoreState } from './types'
 
 type UserId = 'user_1' | 'user_2'
@@ -11,15 +17,17 @@ type UserId = 'user_1' | 'user_2'
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000
 const MONTH_MS = 30 * 24 * 60 * 60 * 1000
 const WEEKLY_TX: LedgerEntry['txType'][] = ['FACULTY_EVENT', 'COSIGN', 'CLEAN_EXIT', 'OVERRIDE_REVERSAL']
-const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 
 let seq = 0
 const nextId = (prefix: string) => `${prefix}_${Date.now().toString(36)}_${(seq++).toString(36)}`
 
-function voucherCode(): string {
-  let code = ''
-  for (let i = 0; i < 4; i++) code += CODE_ALPHABET[Math.floor(Math.random() * CODE_ALPHABET.length)]
-  return `CIU-${code}`
+// Self-funding escrow: vouchers are paid from the modeled savings payout share,
+// minus what merchants were already settled and what pending vouchers have reserved.
+function escrowAvailableTry(state: SimStoreState): number {
+  const budget = computeImpactMetrics(state).universitySavedTry * SIM_CONFIG.escrowMaxPayoutRatio
+  const settled = Object.values(state.merchantSettlementTry).reduce((s, v) => s + v, 0)
+  const reserved = state.vouchers.filter((v) => v.status === 'PENDING').reduce((s, v) => s + v.discountTry, 0)
+  return Math.max(0, budget - settled - reserved)
 }
 
 function ledgerEntry(userId: UserId, deltaPoints: number, txType: LedgerEntry['txType'], reason: string, refId: string): LedgerEntry {
@@ -74,34 +82,29 @@ export const useSimStore = create<SimStoreState & SimStoreActions>()((set, get) 
     const state = get()
     const zone = state.zones.find((z) => z.id === zoneId)
     if (!zone) return { ok: false, errorCode: 'ZONE_NOT_FOUND', errorMessage: 'Unknown zone.' }
-    const userId = state.controls.activeUserId
+    const { activeUserId: userId, campusState, simulatedHour, breakMinutes } = state.controls
     const now = Date.now()
     const outcome = evaluateReport({
       zone,
+      userId,
       mode,
       cosigned,
-      controls: state.controls,
+      campusState,
+      simulatedHour,
+      breakMinutes,
       weeklyEarned: state.getWeeklyEarned(userId),
       now,
       visionResult,
     })
-    if (!outcome.ok || !outcome.data) return { ok: false, errorCode: outcome.errorCode, errorMessage: outcome.errorMessage }
+    if (!outcome.ok || !outcome.data) return outcome
 
-    const event: EnergyEvent = {
-      id: nextId('evt'),
-      zoneId: zone.id,
-      zoneName: zone.name,
-      userId,
-      mode,
-      cosigned,
-      createdAt: now,
-      ...outcome.data,
-    }
+    const event = outcome.data
     const approved = event.status === 'APPROVED'
-    const cosignPts = cosigned ? Math.min(SIM_CONFIG.peerCosignPoints, event.pointsAwarded) : 0
+    const isCleanExit = event.mode === 'CLEAN_EXIT'
+    const cosignPts = cosigned && !isCleanExit ? Math.min(SIM_CONFIG.peerCosignPoints, event.pointsAwarded) : 0
     const newEntries: LedgerEntry[] = approved
       ? [
-          ledgerEntry(userId, event.pointsAwarded - cosignPts, mode === 'CLEAN_EXIT' ? 'CLEAN_EXIT' : 'FACULTY_EVENT', `Waste report: ${zone.name}`, event.id),
+          ledgerEntry(userId, event.pointsAwarded - cosignPts, isCleanExit ? 'CLEAN_EXIT' : 'FACULTY_EVENT', `Waste report: ${zone.name}`, event.id),
           ...(cosignPts > 0 ? [ledgerEntry(userId, cosignPts, 'COSIGN', `Peer co-sign: ${zone.name}`, event.id)] : []),
         ]
       : []
@@ -157,40 +160,28 @@ export const useSimStore = create<SimStoreState & SimStoreActions>()((set, get) 
     const venue = state.venues.find((v) => v.id === venueId)
     if (!venue) return { ok: false, errorCode: 'VENUE_NOT_FOUND', errorMessage: 'Unknown venue.' }
     const { activeUserId: userId, simulatedHour, breakMinutes } = state.controls
-    if (!isVenueOpen(venue, simulatedHour)) {
-      return { ok: false, errorCode: 'VENUE_CLOSED', errorMessage: `${venue.name} is closed at this hour.` }
-    }
-    if (!isVenueReachable(venue, breakMinutes)) {
-      return { ok: false, errorCode: 'VENUE_LOCKED', errorMessage: `${venue.name} is too far for a ${breakMinutes}-minute break.` }
-    }
     const reserved = state.vouchers
       .filter((v) => v.userId === userId && v.status === 'PENDING')
       .reduce((s, v) => s + v.usedPoints, 0)
-    const quote = calculateRedemption({
+    const result = calculateRedemption({
+      userId,
       venue,
       mealPriceTry,
       redemptionType,
       requestedPoints,
-      availablePoints: state.getUserBalance(userId) - reserved,
-      fullMealsUsed: state.getMonthlyFullMealsUsed(userId),
-      hour: simulatedHour,
+      userBalance: state.getUserBalance(userId) - reserved,
+      monthlyFullMealsUsed: state.getMonthlyFullMealsUsed(userId),
+      simulatedHour,
+      breakMinutes,
+      escrowAvailableTry: escrowAvailableTry(state),
+      now: Date.now(),
     })
-    if (!quote.ok || !quote.data) return { ok: false, errorCode: quote.errorCode, errorMessage: quote.errorMessage }
+    if (!result.ok || !result.data) return result
 
-    const now = Date.now()
-    const voucher: RedemptionVoucher = {
-      id: nextId('vch'),
-      code: voucherCode(),
-      userId,
-      venueId: venue.id,
-      venueName: venue.name,
-      redemptionType,
-      originalPriceTry: mealPriceTry,
-      ...quote.data,
-      status: 'PENDING',
-      expiresAt: now + SIM_CONFIG.qrTtlSeconds * 1000,
-      createdAt: now,
-    }
+    const usedCodes = new Set(state.vouchers.map((v) => v.code))
+    let code = result.data.code
+    while (usedCodes.has(code)) code = generateVoucherCode()
+    const voucher: RedemptionVoucher = { ...result.data, code }
     set((s) => ({ vouchers: [voucher, ...s.vouchers] }))
     return { ok: true, data: voucher }
   },
