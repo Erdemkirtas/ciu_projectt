@@ -1,21 +1,16 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { QRCodeSVG } from 'qrcode.react'
-import { BadgeCheck, CircleCheck, Footprints, Leaf, Lock, QrCode, Receipt, ScanLine, Utensils, X } from 'lucide-react'
+import { BadgeCheck, CircleCheck, Footprints, Leaf, Lock, Percent, QrCode, Receipt, ScanLine, Utensils, X } from 'lucide-react'
 import { SIM_CONFIG } from '../sim/config'
 import { calculateRedemption, isVenueOpen, isVenueReachable } from '../sim/engine'
 import type { RedemptionType, RedemptionVoucher, Venue } from '../sim/types'
 import { useSimStore } from '../sim/useSimStore'
-import { cx, fmtCiu, fmtCountdown, fmtHour, fmtInt, fmtNum, fmtTry } from './format'
-import { Card, CardHeader, ErrorCard, Pill, SimBadge } from './ui'
+import { cx, fmtCiu, fmtCountdown, fmtHour, fmtInt, fmtTry } from './format'
+import { ErrorCard, Pill, SimBadge } from './ui'
 
 type Problem = { code: string; message: string }
 
-const TABS: Array<{ value: RedemptionType; label: string }> = [
-  { value: 'DISCOUNT', label: 'Instant Discount' },
-  { value: 'FULL_MEAL', label: 'Full Meal' },
-  { value: 'GREEN_RESCUE', label: 'Green Rescue Meal — Track 01' },
-]
 
 function hours(v: Venue): string {
   return `${fmtHour(v.openHour)}–${fmtHour(v.closeHour)}`
@@ -35,7 +30,6 @@ export function CheckoutPos() {
   const [requested, setRequested] = useState(500)
   const [problem, setProblem] = useState<Problem | null>(null)
   const [voucherId, setVoucherId] = useState<string | null>(null)
-  const tabsId = useId()
   const sliderId = useId()
 
   const venue = venues.find((v) => v.id === venueId) ?? venues[0]
@@ -55,22 +49,22 @@ export function CheckoutPos() {
   const sliderMax = Math.max(SIM_CONFIG.discountMinCiu, Math.min(SIM_CONFIG.discountMaxCiu, capByPercent))
   const points = Math.min(Math.max(requested, SIM_CONFIG.discountMinCiu), sliderMax)
 
-  const quote = calculateRedemption({
-    venue,
-    mealPriceTry: price,
-    redemptionType: tab,
-    requestedPoints: points,
-    availablePoints: available,
-    fullMealsUsed,
-    hour,
-  })
+  const quoteFor = (type: RedemptionType) =>
+    calculateRedemption({
+      venue,
+      mealPriceTry: price,
+      redemptionType: type,
+      requestedPoints: points,
+      availablePoints: available,
+      fullMealsUsed,
+      hour,
+    })
+  const quote = quoteFor(tab)
   const overBudget = quote.ok && quote.data ? quote.data.finalPriceTry > budgetTry : false
   const voucher = vouchers.find((v) => v.id === voucherId) ?? null
-
-  function pickVenue(id: string) {
-    setVenueId(id)
-    setProblem(null)
-  }
+  const blocked = !open ? `${venue.name} is closed now. It opens at ${fmtHour(venue.openHour)}.` : !reachable
+    ? `${venue.name} is a ${venue.walkMinutes}-min walk, too far for a ${breakMinutes}-min break. Try Faculty Canteens.`
+    : null
 
   const create = () => {
     const r = createVoucher({ venueId: venue.id, mealPriceTry: price, redemptionType: tab, requestedPoints: points })
@@ -80,199 +74,208 @@ export function CheckoutPos() {
     } else setProblem({ code: r.errorCode ?? 'VOUCHER_FAILED', message: r.errorMessage ?? 'Could not create the voucher.' })
   }
 
-  const blocked = !open ? 'closed' : !reachable ? 'locked' : null
+  const rescueWindow = (venue.rescueWindows ?? []).map(([a, b]) => `${fmtHour(a)}–${fmtHour(b)}`).join(', ')
+  const OPTIONS: Array<{ value: RedemptionType; title: string; body: string; icon: typeof Percent; badge?: string }> = [
+    {
+      value: 'DISCOUNT',
+      title: 'Instant Discount',
+      body: `Points cut the bill. ${SIM_CONFIG.discountRateCiuPerTry} CIU = 1 TRY, up to ${SIM_CONFIG.discountMaxPercent}% off.`,
+      icon: Percent,
+    },
+    {
+      value: 'FULL_MEAL',
+      title: 'Full Meal',
+      body: `Pay the whole meal in points. ${SIM_CONFIG.fullMealRateCiuPerTry} CIU = 1 TRY, ${SIM_CONFIG.fullMealMonthlyLimit} per month.`,
+      icon: Utensils,
+      badge: '20% Loyalty Bonus!',
+    },
+    {
+      value: 'GREEN_RESCUE',
+      title: 'Green Rescue Meal — Track 01',
+      body: rescueWindow
+        ? `A fresh leftover meal at closing time for half the points. Saves it from the bin. ${rescueWindow}.`
+        : 'A leftover meal at closing time for half the points. Not offered here.',
+      icon: Leaf,
+    },
+  ]
 
   return (
-    <Card labelledBy="checkout-title">
-      <CardHeader
-        id="checkout-title"
-        icon={<Utensils aria-hidden className="size-5" />}
-        title="Spend Points on Campus Food"
-        subtitle={`${venues.length} CIU venues · paid at the till with a QR code`}
-        right={
-          <Pill tone="neutral">
-            Budget {budgetTry === 0 ? '0 TRY · points only' : fmtTry(budgetTry)}
-          </Pill>
-        }
-      />
+    <div className="space-y-5 p-4">
+      <div>
+        <h2 className="text-xl font-semibold">Eat with your points</h2>
+        <p className="text-sm text-slate-600">Pick a place, choose how to pay, show the QR code at the till.</p>
+      </div>
 
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-        {venues.map((v) => {
-          const vOpen = isVenueOpen(v, hour)
-          const vReach = isVenueReachable(v, breakMinutes)
-          return (
-            <button
-              key={v.id}
-              type="button"
-              aria-pressed={v.id === venue.id}
-              onClick={() => pickVenue(v.id)}
-              className={cx(
-                'lift flex flex-col gap-2 rounded-xl border bg-white p-3 text-left',
-                v.id === venue.id ? 'border-ciu ring-2 ring-ciu/30' : 'border-ink/10',
-              )}
-            >
-              <span className="flex w-full items-start justify-between gap-2">
-                <span>
-                  <span className="block font-medium">{v.name}</span>
-                  <span className="block text-xs text-slate-600">
-                    {v.area} · {hours(v)}
+      <section aria-labelledby="where-title">
+        <h3 id="where-title" className="mb-2 text-sm font-semibold text-slate-700">
+          1. Where
+        </h3>
+        <ul className="space-y-2">
+          {venues.map((v) => {
+            const vOpen = isVenueOpen(v, hour)
+            const vReach = isVenueReachable(v, breakMinutes)
+            const selected = v.id === venue.id
+            return (
+              <li key={v.id}>
+                <button
+                  type="button"
+                  aria-pressed={selected}
+                  onClick={() => {
+                    setVenueId(v.id)
+                    setProblem(null)
+                  }}
+                  className={cx(
+                    'lift w-full rounded-2xl border bg-white p-3 text-left',
+                    selected ? 'border-ciu ring-2 ring-ciu/25' : 'border-ink/10',
+                  )}
+                >
+                  <span className="flex items-start justify-between gap-2">
+                    <span>
+                      <span className="block font-semibold">{v.name}</span>
+                      <span className="block text-xs text-slate-600">
+                        {v.area} · {hours(v)} · avg {fmtTry(v.avgPriceTry)}
+                      </span>
+                    </span>
+                    <Pill tone={vOpen ? 'save' : 'neutral'}>{vOpen ? 'OPEN' : 'CLOSED'}</Pill>
+                  </span>
+                  <span className="mt-2 flex flex-wrap gap-1.5">
+                    {vReach ? (
+                      <Pill tone="ciu" icon={<Footprints aria-hidden className="size-3.5" />}>
+                        WALKABLE · {v.walkMinutes} min
+                      </Pill>
+                    ) : (
+                      <Pill tone="alert" icon={<Lock aria-hidden className="size-3.5" />}>
+                        LOCKED ({breakMinutes}-min break)
+                      </Pill>
+                    )}
+                    {v.isoCertified && (
+                      <Pill tone="save" icon={<BadgeCheck aria-hidden className="size-3.5" />}>
+                        ISO 22000 & ISO 9001
+                      </Pill>
+                    )}
+                  </span>
+                </button>
+              </li>
+            )
+          })}
+        </ul>
+      </section>
+
+      <section aria-labelledby="pay-title">
+        <h3 id="pay-title" className="mb-2 text-sm font-semibold text-slate-700">
+          2. How to pay
+        </h3>
+        <div role="radiogroup" aria-labelledby="pay-title" className="space-y-2">
+          {OPTIONS.map((o) => {
+            const q = quoteFor(o.value)
+            const selected = tab === o.value
+            const Icon = o.icon
+            return (
+              <button
+                key={o.value}
+                type="button"
+                role="radio"
+                aria-checked={selected}
+                onClick={() => {
+                  setTab(o.value)
+                  setProblem(null)
+                }}
+                className={cx(
+                  'w-full rounded-2xl border p-3 text-left transition',
+                  selected ? 'border-ciu bg-ciu-50 ring-2 ring-ciu/25' : 'border-ink/10 bg-white hover:border-ciu/40',
+                )}
+              >
+                <span className="flex items-start gap-3">
+                  <span className={cx('grid size-9 shrink-0 place-items-center rounded-xl', selected ? 'bg-ciu text-white' : 'bg-ciu-50 text-ciu')}>
+                    <Icon aria-hidden className="size-4" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="flex flex-wrap items-center gap-2">
+                      <span className={cx('text-sm font-semibold', selected && 'text-ciu-700')}>{o.title}</span>
+                      {o.badge && <Pill tone="save">{o.badge}</Pill>}
+                    </span>
+                    <span className="mt-0.5 block text-xs text-slate-600">{o.body}</span>
+                    <span className="mt-1.5 block text-sm font-semibold tabular-nums">
+                      {q.ok && q.data ? (
+                        <>
+                          {fmtTry(q.data.finalPriceTry)} + {fmtCiu(q.data.usedPoints)}
+                        </>
+                      ) : (
+                        <span className="font-medium text-slate-600">{q.errorMessage}</span>
+                      )}
+                    </span>
                   </span>
                 </span>
-                <Pill tone={vOpen ? 'save' : 'neutral'}>{vOpen ? 'OPEN' : 'CLOSED'}</Pill>
-              </span>
-              <span className="flex flex-wrap gap-1.5">
-                {vReach ? (
-                  <Pill tone="ciu" icon={<Footprints aria-hidden className="size-3.5" />}>
-                    WALKABLE · {v.walkMinutes} min
-                  </Pill>
-                ) : (
-                  <Pill tone="alert" icon={<Lock aria-hidden className="size-3.5" />}>
-                    LOCKED ({breakMinutes}-min break)
-                  </Pill>
-                )}
-                {v.isoCertified && (
-                  <Pill tone="save" icon={<BadgeCheck aria-hidden className="size-3.5" />}>
-                    ISO 22000 & ISO 9001
-                  </Pill>
-                )}
-              </span>
-              <span className="flex items-center gap-2 text-sm text-slate-600">
-                Avg meal {fmtTry(v.avgPriceTry)} <SimBadge />
-              </span>
-            </button>
-          )
-        })}
-      </div>
-
-      <div className="mt-5">
-        <div role="tablist" aria-label="Payment type" className="flex flex-wrap gap-1.5 rounded-xl bg-slate-100 p-1">
-          {TABS.map((t) => (
-            <button
-              key={t.value}
-              type="button"
-              role="tab"
-              id={`${tabsId}-${t.value}`}
-              aria-selected={tab === t.value}
-              aria-controls={`${tabsId}-panel`}
-              tabIndex={tab === t.value ? 0 : -1}
-              onClick={() => {
-                setTab(t.value)
-                setProblem(null)
-              }}
-              onKeyDown={(e) => {
-                if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return
-                const i = TABS.findIndex((x) => x.value === tab)
-                const next = TABS[(i + (e.key === 'ArrowRight' ? 1 : TABS.length - 1)) % TABS.length]
-                if (!next) return
-                setTab(next.value)
-                document.getElementById(`${tabsId}-${next.value}`)?.focus()
-              }}
-              className={cx(
-                'min-h-11 flex-1 rounded-lg px-3 text-sm font-medium transition sm:min-h-10',
-                tab === t.value ? 'bg-white text-ciu-700 shadow-sm' : 'text-slate-700 hover:bg-white/60',
-              )}
-            >
-              {t.label}
-            </button>
-          ))}
+              </button>
+            )
+          })}
         </div>
 
-        <div id={`${tabsId}-panel`} role="tabpanel" aria-labelledby={`${tabsId}-${tab}`} className="mt-4 space-y-4">
-          {tab === 'DISCOUNT' && (
-            <div>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <label htmlFor={sliderId} className="text-sm font-medium">
-                  Points to spend: <span className="tabular-nums">{fmtCiu(points)}</span>
-                </label>
-                <span className="text-xs text-slate-600">
-                  {SIM_CONFIG.discountRateCiuPerTry} CIU = 1 TRY · max {fmtCiu(SIM_CONFIG.discountMaxCiu)} (
-                  {fmtTry(SIM_CONFIG.discountMaxCiu / SIM_CONFIG.discountRateCiuPerTry)}) & {SIM_CONFIG.discountMaxPercent}% cap
-                </span>
-              </div>
-              <input
-                id={sliderId}
-                type="range"
-                min={SIM_CONFIG.discountMinCiu}
-                max={sliderMax}
-                step={SIM_CONFIG.discountStepCiu}
-                value={points}
-                onChange={(e) => setRequested(Number(e.target.value))}
-                aria-valuetext={fmtCiu(points)}
-                className="mt-2 h-11 w-full accent-ciu"
-              />
+        {tab === 'DISCOUNT' && (
+          <div className="mt-3 rounded-2xl border border-ink/10 bg-white p-3">
+            <label htmlFor={sliderId} className="text-sm font-medium">
+              Points to use: <span className="tabular-nums">{fmtCiu(points)}</span>
+            </label>
+            <input
+              id={sliderId}
+              type="range"
+              min={SIM_CONFIG.discountMinCiu}
+              max={sliderMax}
+              step={SIM_CONFIG.discountStepCiu}
+              value={points}
+              onChange={(e) => setRequested(Number(e.target.value))}
+              aria-valuetext={fmtCiu(points)}
+              className="h-11 w-full accent-ciu"
+            />
+            <p className="text-xs text-slate-600">
+              Max {fmtCiu(SIM_CONFIG.discountMaxCiu)} ({fmtTry(SIM_CONFIG.discountMaxCiu / SIM_CONFIG.discountRateCiuPerTry)}) & {SIM_CONFIG.discountMaxPercent}% cap
+            </p>
+          </div>
+        )}
+      </section>
+
+      <section aria-label="Total" className="rounded-2xl bg-ink p-4 text-white">
+        {quote.ok && quote.data ? (
+          <>
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-sm text-white/80">{venue.name} · you pay</p>
+              <SimBadge />
             </div>
-          )}
-
-          {tab === 'FULL_MEAL' && (
-            <p className="flex flex-wrap items-center gap-2 text-sm text-slate-700">
-              <Pill tone="save">20% Loyalty Bonus!</Pill>
-              Full meals cost {SIM_CONFIG.fullMealRateCiuPerTry} CIU per TRY instead of {SIM_CONFIG.discountRateCiuPerTry}.{' '}
-              {fullMealsUsed} / {SIM_CONFIG.fullMealMonthlyLimit} used this month.
+            <p className="mt-1 text-2xl font-semibold tabular-nums">
+              <span className="text-white/60 line-through decoration-1">{fmtTry(price)}</span>{' '}
+              <span className="text-neon">{fmtTry(quote.data.finalPriceTry)}</span>
             </p>
-          )}
-
-          {tab === 'GREEN_RESCUE' && (
-            <p className="flex flex-wrap items-center gap-2 text-sm text-slate-700">
-              <Pill tone="save" icon={<Leaf aria-hidden className="size-3.5" />}>
-                +{SIM_CONFIG.foodRescueKgPerMeal} kg food rescued
-              </Pill>
-              End-of-service surplus at 50% points.{' '}
-              {(venue.rescueWindows ?? []).length > 0
-                ? `Rescue window ${(venue.rescueWindows ?? []).map(([a, b]) => `${fmtHour(a)}–${fmtHour(b)}`).join(', ')}.`
-                : 'This venue has no rescue window.'}
+            <p className="mt-0.5 text-sm text-white/85">
+              + {fmtCiu(quote.data.usedPoints)} from your {fmtCiu(available)}
             </p>
-          )}
-
-          {quote.ok && quote.data ? (
-            <div className="rounded-xl border border-ink/10 bg-cream p-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-sm text-slate-600">{venue.name}</p>
-                <SimBadge />
-              </div>
-              <p className="mt-1 text-2xl font-semibold tabular-nums">
-                {fmtTry(price)} <span aria-hidden className="text-slate-500">→</span>
-                <span className="sr-only">becomes</span> <span className="text-save-700">{fmtTry(quote.data.finalPriceTry)}</span>{' '}
-                <span className="text-base font-medium text-slate-600">(−{fmtTry(quote.data.discountTry)})</span>
+            {overBudget && (
+              <p className="mt-2 text-sm font-medium text-[#ffd18a]">
+                {budgetTry === 0
+                  ? 'Points-only budget: choose Full Meal or Rescue Meal to pay 0 TRY.'
+                  : `That is over your ${fmtTry(budgetTry)} cash budget.`}
               </p>
-              <p className="mt-1 text-sm text-slate-700">
-                Uses {fmtCiu(quote.data.usedPoints)} of {fmtCiu(available)} available
-                {quote.data.rescuedFoodKg > 0 && ` · rescues ${fmtNum(quote.data.rescuedFoodKg)} kg of food`}
-              </p>
-              {overBudget && (
-                <p className="mt-2 text-sm font-medium text-alert-700">
-                  {budgetTry === 0
-                    ? 'Points-only budget: pick Full Meal or Green Rescue to pay 0 TRY.'
-                    : `You'd pay ${fmtTry(quote.data.finalPriceTry)}, over your ${fmtTry(budgetTry)} budget.`}
-                </p>
-              )}
-            </div>
-          ) : (
-            <ErrorCard code={quote.errorCode ?? 'NOT_AVAILABLE'} message={quote.errorMessage ?? 'This option is not available.'} />
-          )}
+            )}
+          </>
+        ) : (
+          <p className="text-sm">
+            <span className="font-mono font-semibold text-[#ff9b9b]">{quote.errorCode}</span> {quote.errorMessage}
+          </p>
+        )}
+        {blocked && <p className="mt-2 text-sm font-medium text-[#ffd18a]">{blocked}</p>}
+        <button
+          type="button"
+          className="btn mt-3 w-full bg-neon text-ink hover:bg-[#5dff9d]"
+          disabled={!quote.ok || blocked !== null}
+          onClick={create}
+        >
+          <QrCode aria-hidden className="size-4" />
+          Create QR Voucher
+        </button>
+      </section>
 
-          {blocked === 'closed' && (
-            <p className="text-sm font-medium text-slate-700">
-              {venue.name} is closed at {fmtHour(hour)}. Opens {fmtHour(venue.openHour)}.
-            </p>
-          )}
-          {blocked === 'locked' && (
-            <p className="text-sm font-medium text-alert-700">
-              {venue.name} is a {venue.walkMinutes}-minute walk: too far for a {breakMinutes}-minute break. Try Faculty
-              Canteens.
-            </p>
-          )}
-
-          {problem && <ErrorCard code={problem.code} message={problem.message} />}
-
-          <button type="button" className="btn btn-primary w-full sm:w-auto" disabled={!quote.ok || blocked !== null} onClick={create}>
-            <QrCode aria-hidden className="size-4" />
-            Create QR Voucher
-          </button>
-        </div>
-      </div>
-
+      {problem && <ErrorCard code={problem.code} message={problem.message} />}
       {voucher && <VoucherModal voucher={voucher} onClose={() => setVoucherId(null)} />}
-    </Card>
+    </div>
   )
 }
 

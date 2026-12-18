@@ -1,9 +1,9 @@
-import { Fingerprint, ShieldCheck, Wallet } from 'lucide-react'
+import { CircleCheck, Fingerprint, ShieldCheck, Utensils } from 'lucide-react'
 import { SIM_CONFIG } from '../sim/config'
 import type { LedgerEntry } from '../sim/types'
 import { useSimStore } from '../sim/useSimStore'
 import { cx, fmtClockTime, fmtInt, fmtTry } from './format'
-import { Card, CardHeader, Meter, Pill, SimBadge } from './ui'
+import { Meter, Pill, SimBadge } from './ui'
 
 const TX_LABEL: Record<LedgerEntry['txType'], string> = {
   SEED: 'Starting balance',
@@ -16,9 +16,10 @@ const TX_LABEL: Record<LedgerEntry['txType'], string> = {
   OVERRIDE_REVERSAL: 'Shutdown reversal',
 }
 
-export function WalletLedger() {
+export function WalletLedger({ onSpend }: { onSpend?: () => void }) {
   const userId = useSimStore((s) => s.controls.activeUserId)
   const users = useSimStore((s) => s.users)
+  const venues = useSimStore((s) => s.venues)
   const ledger = useSimStore((s) => s.ledger)
   const balance = useSimStore((s) => s.getUserBalance(s.controls.activeUserId))
   const weeklyEarned = useSimStore((s) => s.getWeeklyEarned(s.controls.activeUserId))
@@ -30,8 +31,13 @@ export function WalletLedger() {
   const mealLimit = user?.monthlyFullMealLimit ?? SIM_CONFIG.fullMealMonthlyLimit
 
   return (
-    <Card labelledBy="wallet-title">
-      <CardHeader id="wallet-title" icon={<Wallet aria-hidden className="size-5" />} title="Wallet" subtitle={user?.label} />
+    <div className="space-y-5 p-4">
+      <div>
+        <h2 id="wallet-title" className="text-xl font-semibold">
+          Your points
+        </h2>
+        <p className="text-sm text-slate-600">{user?.label} · every point comes from a verified report.</p>
+      </div>
 
       <div className="rounded-2xl bg-ciu p-5 text-white">
         <p className="text-sm text-white/85">Balance</p>
@@ -47,7 +53,31 @@ export function WalletLedger() {
         </p>
       </div>
 
-      <div className="mt-4 flex flex-wrap gap-2">
+      <div className="rounded-2xl border border-ink/10 bg-white p-4">
+        <h3 className="text-sm font-semibold">What you can get right now</h3>
+        <ul className="mt-2 space-y-1.5 text-sm">
+          {venues.map((v) => {
+            const cost = v.avgPriceTry * SIM_CONFIG.fullMealRateCiuPerTry
+            const ok = balance >= cost
+            return (
+              <li key={v.id} className="flex items-center justify-between gap-2">
+                <span className={cx('flex items-center gap-2', ok ? 'text-ink' : 'text-slate-600')}>
+                  {ok ? <CircleCheck aria-hidden className="size-4 text-save" /> : <Utensils aria-hidden className="size-4" />}
+                  Free meal at {v.name}
+                </span>
+                <span className="tabular-nums text-slate-600">{fmtInt(cost)} CIU</span>
+              </li>
+            )
+          })}
+        </ul>
+        {onSpend && (
+          <button type="button" className="btn btn-secondary mt-3 w-full" onClick={onSpend}>
+            Spend points
+          </button>
+        )}
+      </div>
+
+      <div className="flex flex-wrap gap-2">
         <Pill tone="neutral" icon={<Fingerprint aria-hidden className="size-3.5" />}>
           <span className="font-mono">{user?.anonymousHash ?? 'anon_unknown'}</span>
         </Pill>
@@ -56,7 +86,7 @@ export function WalletLedger() {
         </Pill>
       </div>
 
-      <div className="mt-5 space-y-4">
+      <div className="space-y-4 rounded-2xl border border-ink/10 bg-white p-4">
         <Meter
           label="Weekly earn cap"
           value={weeklyEarned}
@@ -73,12 +103,12 @@ export function WalletLedger() {
         />
       </div>
 
-      <div className="mt-5">
+      <div>
         <div className="mb-2 flex items-center justify-between gap-2">
-          <h3 className="text-sm font-semibold text-slate-700">Ledger</h3>
+          <h3 className="text-sm font-semibold text-slate-700">History</h3>
           <SimBadge />
         </div>
-        <div className="max-h-72 overflow-auto rounded-xl border border-ink/10" tabIndex={0} aria-label="Ledger transactions">
+        <div className="max-h-80 overflow-auto rounded-2xl border border-ink/10 bg-white" tabIndex={0} aria-label="Ledger transactions">
           <table className="w-full text-sm">
             <thead className="sticky top-0 bg-slate-50 text-left text-xs text-slate-600">
               <tr>
@@ -116,6 +146,6 @@ export function WalletLedger() {
           </table>
         </div>
       </div>
-    </Card>
+    </div>
   )
 }

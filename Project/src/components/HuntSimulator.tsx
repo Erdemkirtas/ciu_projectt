@@ -1,24 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ChangeEvent } from 'react'
-import {
-  Building2,
-  CircleCheck,
-  Cpu,
-  Hand,
-  ImageUp,
-  Lock,
-  ScanLine,
-  ShieldCheck,
-  Timer,
-  UserCheck,
-  Zap,
-} from 'lucide-react'
+import { ArrowLeft, Building2, Camera, CircleCheck, Cpu, Hand, ImageUp, Lock, ScanLine, ShieldCheck, UserCheck, Zap } from 'lucide-react'
 import { SIM_CONFIG } from '../sim/config'
+import { evaluateReport } from '../sim/engine'
 import { simulateVisionVerify } from '../sim/mockAi'
 import type { EnergyEvent, ReportMode, VisionResult, Zone } from '../sim/types'
 import { useSimStore } from '../sim/useSimStore'
 import { cx, fmtCountdown, fmtInt, fmtNum, fmtTry } from './format'
-import { Card, CardHeader, ErrorCard, Pill, SimBadge } from './ui'
+import { ErrorCard, Pill, SimBadge } from './ui'
 import type { Tone } from './ui'
 
 type Problem = { code: string; message: string }
@@ -30,9 +19,35 @@ type Scan =
 const SHUTDOWN_SECONDS = 60
 
 const STATUS: Record<Zone['status'], { tone: Tone; label: string }> = {
-  RED: { tone: 'danger', label: 'Red load' },
-  YELLOW: { tone: 'alert', label: 'Yellow load' },
-  GREEN: { tone: 'save', label: 'Green load' },
+  RED: { tone: 'danger', label: 'High waste' },
+  YELLOW: { tone: 'alert', label: 'Some waste' },
+  GREEN: { tone: 'save', label: 'Normal' },
+}
+
+function WasteMeter({ zone }: { zone: Zone }) {
+  const max = Math.max(zone.currentKw, zone.baselineKw, 1)
+  const excess = Math.max(0, zone.currentKw - zone.baselineKw)
+  return (
+    <div>
+      <div className="flex h-2 overflow-hidden rounded-full bg-slate-200" aria-hidden>
+        <div className="h-full bg-slate-400" style={{ width: `${(Math.min(zone.currentKw, zone.baselineKw) / max) * 100}%` }} />
+        <div
+          className={cx('h-full', zone.status === 'RED' ? 'bg-danger' : zone.status === 'YELLOW' ? 'bg-alert' : 'bg-save')}
+          style={{ width: `${(excess / max) * 100}%` }}
+        />
+      </div>
+      <p className="mt-1.5 text-xs text-slate-600 tabular-nums">
+        {excess > 0.5 ? (
+          <>
+            <strong className="font-semibold text-ink">{fmtNum(excess, 1)} kW wasted</strong> · using {fmtNum(zone.currentKw, 1)},
+            normal {fmtNum(zone.baselineKw, 1)}
+          </>
+        ) : (
+          <>Using {fmtNum(zone.currentKw, 1)} kW, about normal</>
+        )}
+      </p>
+    </div>
+  )
 }
 
 export function HuntSimulator() {
@@ -40,6 +55,7 @@ export function HuntSimulator() {
   const events = useSimStore((s) => s.events)
   const controls = useSimStore((s) => s.controls)
   const activeShutdownId = useSimStore((s) => s.activeSoftShutdownEventId)
+  const weeklyEarned = useSimStore((s) => s.getWeeklyEarned(s.controls.activeUserId))
   const submitReport = useSimStore((s) => s.submitReport)
   const confirmStaffFallback = useSimStore((s) => s.confirmStaffFallback)
   const overrideSoftShutdown = useSimStore((s) => s.overrideSoftShutdown)
@@ -52,8 +68,14 @@ export function HuntSimulator() {
   const [problem, setProblem] = useState<Problem | null>(null)
   const [now, setNow] = useState(() => Date.now())
   const scanToken = useRef(0)
+  const topRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (lastEvent && !selectedId) topRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+  }, [lastEvent, selectedId])
 
-  const visible = zones.filter((z) => (controls.zoneMode === 'DORM' ? z.zoneType === 'DORM' : z.zoneType !== 'DORM'))
+  const visible = zones
+    .filter((z) => (controls.zoneMode === 'DORM' ? z.zoneType === 'DORM' : z.zoneType !== 'DORM'))
+    .sort((a, b) => b.currentKw - b.baselineKw - (a.currentKw - a.baselineKw))
   const zone = visible.find((z) => z.id === selectedId) ?? null
   const quick = controls.breakMinutes < SIM_CONFIG.quickModeThresholdMinutes
   const hour = controls.simulatedHour
@@ -79,20 +101,20 @@ export function HuntSimulator() {
     }
   }, [previewUrl])
 
-  function selectZone(id: string) {
+  function openZone(id: string | null) {
     scanToken.current++
     setSelectedId(id)
     setScan({ state: 'idle' })
     setProblem(null)
     setCosigned(false)
     setCleanExit(false)
+    if (id) setLastEvent(null)
   }
 
   async function runScan(source: string, preview: string | null) {
     if (!zone) return
     const token = ++scanToken.current
     setProblem(null)
-    setLastEvent(null)
     setScan({ state: 'scanning', previewUrl: preview })
     const result = await simulateVisionVerify(source, zone.name)
     if (token !== scanToken.current) return
@@ -111,173 +133,219 @@ export function HuntSimulator() {
     setNow(Date.now())
     if (r.ok && r.data) {
       setLastEvent(r.data)
-      setProblem(null)
-      setScan({ state: 'idle' })
-      setCosigned(false)
-      setCleanExit(false)
+      openZone(null)
+      setLastEvent(r.data)
     } else {
-      setLastEvent(null)
       setProblem({ code: r.errorCode ?? 'REPORT_FAILED', message: r.errorMessage ?? 'The report was not accepted.' })
     }
   }
 
-  function confirmStaff(eventId: string) {
-    const r = confirmStaffFallback(eventId)
+  function handle(r: { ok: boolean; data?: EnergyEvent; errorCode?: string; errorMessage?: string }) {
     if (r.ok && r.data) {
       setLastEvent(r.data)
       setProblem(null)
-    } else setProblem({ code: r.errorCode ?? 'CONFIRM_FAILED', message: r.errorMessage ?? 'Staff confirmation failed.' })
-  }
-
-  function cancelShutdown(eventId: string) {
-    const r = overrideSoftShutdown(eventId)
-    if (r.ok && r.data) {
-      setLastEvent(r.data)
-      setProblem(null)
-    } else setProblem({ code: r.errorCode ?? 'OVERRIDE_FAILED', message: r.errorMessage ?? 'Could not cancel the shutdown.' })
+    } else setProblem({ code: r.errorCode ?? 'ACTION_FAILED', message: r.errorMessage ?? 'That did not work.' })
   }
 
   const locked = zone ? (zone.isPrivateDormRoom ? 'privacy' : facultyClosed(zone) ? 'closed' : null) : null
+  const mode: ReportMode = quick ? 'QUICK' : cleanExit ? 'CLEAN_EXIT' : 'DETAILED'
+  const preview =
+    zone && !locked && (quick || scan.state === 'done')
+      ? evaluateReport({
+          zone,
+          mode,
+          cosigned: !quick && cosigned,
+          controls,
+          weeklyEarned,
+          now,
+          visionResult: scan.state === 'done' ? scan.result : undefined,
+        })
+      : null
 
-  return (
-    <Card labelledBy="hunt-title">
-      <CardHeader
-        id="hunt-title"
-        icon={<Zap aria-hidden className="size-5" />}
-        title="Ghost Energy Hunter"
-        subtitle="Scan a room's QR code, prove it's empty, earn CIU points."
-        right={
-          <Pill tone={quick ? 'alert' : 'ciu'} icon={<Timer aria-hidden className="size-3.5" />}>
-            {quick ? `Mode B · Quick Hunt ${SIM_CONFIG.quickModeMultiplier}x` : 'Mode A · Detailed 1.0x'}
-          </Pill>
-        }
-      />
+  const banners = (
+    <>
+      {shutdownEvent && shutdownLeft > 0 && (
+        <div role="status" className="rounded-2xl bg-ink p-4 text-white">
+          <p className="text-sm font-semibold">
+            Powering down {shutdownEvent.zoneName} in{' '}
+            <span className="font-mono text-neon tabular-nums">{fmtCountdown(shutdownLeft)}</span>
+          </p>
+          <p className="mt-1 text-xs text-white/80">Lights dim first, so anyone inside has time to stop it.</p>
+          <button
+            type="button"
+            className="btn mt-3 w-full bg-white text-ink hover:bg-ciu-50"
+            onClick={() => handle(overrideSoftShutdown(shutdownEvent.id))}
+          >
+            <Hand aria-hidden className="size-4" />
+            Someone studying inside? Cancel shutdown
+          </button>
+        </div>
+      )}
+      {lastEvent && <EventResult event={lastEvent} />}
+      {pendingStaff.map((e) => (
+        <div key={e.id} className="rounded-2xl border border-alert/35 bg-alert-50 p-4">
+          <p className="text-sm font-semibold text-alert-700">Waiting for floor staff · {e.zoneName}</p>
+          <p className="mt-1 text-xs text-alert-700">
+            This older building has no smart system, so a staff member checks the room. You still get +
+            {fmtInt(e.pointsAwarded)} CIU.
+          </p>
+          <button type="button" className="btn btn-secondary mt-3 w-full" onClick={() => handle(confirmStaffFallback(e.id))}>
+            Simulate Floor Staff Confirm (Full 1.0x Points)
+          </button>
+        </div>
+      ))}
+    </>
+  )
 
-      <h3 className="mb-2 text-sm font-semibold text-slate-700">
-        1. Pick a {controls.zoneMode === 'DORM' ? 'dorm' : 'faculty'} QR point
-      </h3>
-      <div className="grid gap-3 sm:grid-cols-2">
-        {visible.map((z) => {
-          const closed = facultyClosed(z)
-          const status = STATUS[z.status]
-          return (
-            <button
-              key={z.id}
-              type="button"
-              aria-pressed={z.id === zone?.id}
-              onClick={() => selectZone(z.id)}
-              className={cx(
-                'lift flex min-h-11 flex-col gap-2 rounded-xl border bg-white p-3 text-left',
-                z.id === zone?.id ? 'border-ciu ring-2 ring-ciu/30' : 'border-ink/10',
-              )}
-            >
-              <span className="flex w-full items-center justify-between gap-2">
-                <span className="font-mono text-xs text-slate-600">{z.code}</span>
-                <Pill tone={status.tone}>
-                  <span aria-hidden className={cx('size-1.5 rounded-full bg-current', z.status === 'RED' && 'pulse-dot')} />
-                  {status.label}
-                </Pill>
-              </span>
-              <span className="font-medium">{z.name}</span>
-              <span className="text-sm text-slate-600 tabular-nums">
-                {fmtNum(z.currentKw, 1)} kW now · {fmtNum(z.baselineKw, 1)} kW baseline
-              </span>
-              <span className="flex flex-wrap gap-1.5">
-                {z.hasSmartBms ? (
-                  <Pill tone="ciu" icon={<Cpu aria-hidden className="size-3.5" />}>
-                    Smart BMS
-                  </Pill>
-                ) : (
-                  <Pill tone="alert" icon={<Building2 aria-hidden className="size-3.5" />}>
-                    Older Building (Staff Fallback)
-                  </Pill>
-                )}
-                {closed && (
-                  <Pill tone="neutral" icon={<Lock aria-hidden className="size-3.5" />}>
-                    Faculty Closed (08:30–17:30)
-                  </Pill>
-                )}
-                {z.isPrivateDormRoom && (
-                  <Pill tone="danger" icon={<Lock aria-hidden className="size-3.5" />}>
-                    Privacy Lock
-                  </Pill>
-                )}
-              </span>
-            </button>
-          )
-        })}
-      </div>
-
-      <div className="mt-5 space-y-4">
-        {!zone && <p className="text-sm text-slate-600">Select a QR point above to start a report.</p>}
-
-        {zone && locked === 'privacy' && (
-          <div className="flex items-start gap-3 rounded-xl border border-danger/30 bg-danger-50 p-3 text-sm text-danger-700">
-            <ShieldCheck aria-hidden className="mt-0.5 size-5 shrink-0" />
-            <p>
-              <strong className="font-semibold">Privacy Lock.</strong> {zone.name} is a private dorm room. Peer reporting
-              is blocked, so nobody can photograph or flag it.
-            </p>
-          </div>
-        )}
-
-        {zone && locked === 'closed' && (
-          <div className="flex items-start gap-3 rounded-xl border border-ink/15 bg-slate-50 p-3 text-sm text-slate-700">
-            <Lock aria-hidden className="mt-0.5 size-5 shrink-0" />
-            <p>
-              <strong className="font-semibold">Faculty Closed (08:30–17:30).</strong> Building systems handle{' '}
-              {zone.name} after hours. Reports open again at 08:30.
-            </p>
-          </div>
-        )}
-
-        {zone && !locked && quick && (
-          <div className="rounded-xl border border-alert/35 bg-alert-50 p-4">
-            <h3 className="text-sm font-semibold text-alert-700">2. Quick report for {zone.name}</h3>
-            <p className="mt-1 text-sm text-alert-700">
-              Your break is under {SIM_CONFIG.quickModeThresholdMinutes} minutes, so the photo step is skipped.
-            </p>
-            <button type="button" className="btn btn-primary mt-3 w-full sm:w-auto" onClick={() => report('QUICK')}>
-              <Zap aria-hidden className="size-4" />
-              3-Second Quick Report ({SIM_CONFIG.quickModeMultiplier}x)
-            </button>
-          </div>
-        )}
-
-        {zone && !locked && !quick && (
-          <div className="space-y-4">
-            <div>
-              <h3 className="mb-2 text-sm font-semibold text-slate-700">2. Photo proof for {zone.name}</h3>
-              <div className="relative h-52 overflow-hidden rounded-xl sm:h-60 border border-ink/10 bg-ink">
-                {previewUrl ? (
-                  <img src={previewUrl} alt={`Uploaded photo of ${zone.name}`} className="size-full object-cover" />
-                ) : (
-                  <div className="grid size-full place-items-center bg-[linear-gradient(transparent_23px,rgb(255_255_255/0.06)_24px),linear-gradient(90deg,transparent_23px,rgb(255_255_255/0.06)_24px)] bg-[size:24px_24px] text-white/80">
-                    <div className="flex flex-col items-center gap-2 text-sm">
-                      <ScanLine aria-hidden className="size-8 text-neon" />
-                      {scan.state === 'idle' ? 'No photo yet' : 'Sample: empty classroom'}
-                    </div>
-                  </div>
-                )}
-                {scan.state === 'scanning' && (
-                  <>
-                    <div aria-hidden className="scan-line absolute inset-x-0 h-[3px] bg-neon shadow-[0_0_18px_4px_rgb(23_255_116/0.6)]" />
-                    <p role="status" className="absolute bottom-3 left-3 rounded-md bg-ink/80 px-2 py-1 text-xs font-medium text-white">
-                      Vision AI scanning…
-                    </p>
-                  </>
-                )}
-              </div>
-              <div className="mt-3 flex flex-wrap gap-2">
+  if (!zone) {
+    return (
+      <div ref={topRef} className="scroll-mt-4 space-y-4 p-4">
+        <div>
+          <h2 className="text-xl font-semibold">Find wasted energy</h2>
+          <p className="text-sm text-slate-600">
+            Spot an empty room with lights or AC on, report it, earn points.{' '}
+            {quick ? `Quick mode: one tap, ${SIM_CONFIG.quickModeMultiplier}x points.` : 'Detailed mode: photo + AI, full points.'}
+          </p>
+        </div>
+        {banners}
+        {problem && <ErrorCard code={problem.code} message={problem.message} />}
+        <ul className="space-y-3">
+          {visible.map((z) => {
+            const closed = facultyClosed(z)
+            const status = STATUS[z.status]
+            return (
+              <li key={z.id}>
                 <button
                   type="button"
-                  className="btn btn-primary"
-                  disabled={scan.state === 'scanning'}
-                  onClick={() => void runScan('sample-empty-classroom.jpg', null)}
+                  onClick={() => openZone(z.id)}
+                  className="lift w-full rounded-2xl border border-ink/10 bg-white p-4 text-left"
                 >
-                  <ScanLine aria-hidden className="size-4" />
-                  Load Sample Empty Classroom Photo
+                  <span className="flex items-start justify-between gap-2">
+                    <span>
+                      <span className="block font-semibold">{z.name}</span>
+                      <span className="block font-mono text-xs text-slate-600">QR {z.code}</span>
+                    </span>
+                    <Pill tone={status.tone}>{status.label}</Pill>
+                  </span>
+                  <span className="mt-3 block">
+                    <WasteMeter zone={z} />
+                  </span>
+                  <span className="mt-3 flex flex-wrap gap-1.5">
+                    {z.hasSmartBms ? (
+                      <Pill tone="ciu" icon={<Cpu aria-hidden className="size-3.5" />}>
+                        Smart BMS
+                      </Pill>
+                    ) : (
+                      <Pill tone="alert" icon={<Building2 aria-hidden className="size-3.5" />}>
+                        Older Building (Staff Fallback)
+                      </Pill>
+                    )}
+                    {closed && (
+                      <Pill tone="neutral" icon={<Lock aria-hidden className="size-3.5" />}>
+                        Faculty Closed (08:30–17:30)
+                      </Pill>
+                    )}
+                    {z.isPrivateDormRoom && (
+                      <Pill tone="danger" icon={<Lock aria-hidden className="size-3.5" />}>
+                        Privacy Lock
+                      </Pill>
+                    )}
+                  </span>
                 </button>
+              </li>
+            )
+          })}
+        </ul>
+      </div>
+    )
+  }
+
+  return (
+    <div className="space-y-4 p-4">
+      <button type="button" className="btn btn-secondary -ml-1 min-h-10 px-3" onClick={() => openZone(null)}>
+        <ArrowLeft aria-hidden className="size-4" /> All rooms
+      </button>
+
+      <div className="rounded-2xl border border-ink/10 bg-white p-4">
+        <div className="flex items-start justify-between gap-2">
+          <h2 className="text-lg leading-snug font-semibold">{zone.name}</h2>
+          <Pill tone={STATUS[zone.status].tone}>{STATUS[zone.status].label}</Pill>
+        </div>
+        <div className="mt-3">
+          <WasteMeter zone={zone} />
+        </div>
+      </div>
+
+      {locked === 'privacy' && (
+        <div className="flex gap-3 rounded-2xl border border-danger/30 bg-danger-50 p-4 text-sm text-danger-700">
+          <ShieldCheck aria-hidden className="size-5 shrink-0" />
+          <p>
+            <strong className="font-semibold">Privacy Lock.</strong> This is someone's private dorm room. Nobody can
+            photograph or report it.
+          </p>
+        </div>
+      )}
+
+      {locked === 'closed' && (
+        <div className="flex gap-3 rounded-2xl border border-ink/15 bg-slate-50 p-4 text-sm text-slate-700">
+          <Lock aria-hidden className="size-5 shrink-0" />
+          <p>
+            <strong className="font-semibold">Faculty Closed (08:30–17:30).</strong> The building's own system takes
+            over at night. Come back at 08:30.
+          </p>
+        </div>
+      )}
+
+      {!locked && quick && (
+        <div className="rounded-2xl border border-alert/35 bg-alert-50 p-4">
+          <p className="text-sm font-semibold text-alert-700">Short break: no photo needed</p>
+          <p className="mt-1 text-xs text-alert-700">Tap once and go. Points are {SIM_CONFIG.quickModeMultiplier}x.</p>
+          <button type="button" className="btn btn-primary mt-3 w-full" onClick={() => report('QUICK')}>
+            <Zap aria-hidden className="size-4" />
+            3-Second Quick Report ({SIM_CONFIG.quickModeMultiplier}x)
+            {preview?.ok && preview.data ? ` · +${fmtInt(preview.data.pointsAwarded)} CIU` : ''}
+          </button>
+        </div>
+      )}
+
+      {!locked && !quick && (
+        <ol className="space-y-4">
+          <li className="rounded-2xl border border-ink/10 bg-white p-4">
+            <p className="text-sm font-semibold">
+              <span className="mr-2 inline-grid size-6 place-items-center rounded-full bg-ciu text-xs text-white">1</span>
+              Take a photo of the empty room
+            </p>
+            <div className="relative mt-3 h-44 overflow-hidden rounded-xl bg-ink">
+              {previewUrl ? (
+                <img src={previewUrl} alt={`Your photo of ${zone.name}`} className="size-full object-cover" />
+              ) : (
+                <div className="grid size-full place-items-center text-sm text-white/80">
+                  <span className="flex flex-col items-center gap-2">
+                    <Camera aria-hidden className="size-7 text-neon" />
+                    {scan.state === 'idle' ? 'No photo yet' : 'Sample: empty classroom'}
+                  </span>
+                </div>
+              )}
+              {scan.state === 'scanning' && (
+                <>
+                  <div aria-hidden className="scan-line absolute inset-x-0 h-[3px] bg-neon shadow-[0_0_18px_4px_rgb(23_255_116/0.6)]" />
+                  <p role="status" className="absolute bottom-2 left-2 rounded-md bg-ink/85 px-2 py-1 text-xs font-medium text-white">
+                    AI is checking the photo…
+                  </p>
+                </>
+              )}
+            </div>
+            <div className="mt-3 grid gap-2">
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={scan.state === 'scanning'}
+                onClick={() => void runScan('sample-empty-classroom.jpg', null)}
+              >
+                <ScanLine aria-hidden className="size-4" />
+                Load Sample Empty Classroom Photo
+              </button>
+              <div className="grid grid-cols-2 gap-2">
                 <label className="btn btn-secondary cursor-pointer focus-within:outline-3 focus-within:outline-offset-2 focus-within:outline-ciu">
                   <ImageUp aria-hidden className="size-4" />
                   Upload photo
@@ -289,168 +357,89 @@ export function HuntSimulator() {
                   disabled={scan.state === 'scanning'}
                   onClick={() => void runScan('sample-occupied-room.jpg', null)}
                 >
-                  Try an occupied room
+                  Occupied room
                 </button>
               </div>
             </div>
+          </li>
 
-            {scan.state === 'done' && (
-              <div
-                className={cx(
-                  'rounded-xl border p-4',
-                  scan.result.isWasted ? 'border-save/35 bg-save-50' : 'border-danger/30 bg-danger-50',
-                )}
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className={cx('text-sm font-semibold', scan.result.isWasted ? 'text-save-700' : 'text-danger-700')}>
-                    Vision AI: {scan.result.isWasted ? 'empty room, energy wasted' : 'room in use'}
-                  </h3>
-                  <SimBadge />
-                </div>
-                <dl className="mt-3 grid grid-cols-2 gap-3 text-sm sm:grid-cols-3">
-                  <div>
-                    <dt className="text-slate-600">Confidence</dt>
-                    <dd className="font-semibold tabular-nums">{Math.round(scan.result.confidence * 100)}%</dd>
-                  </div>
-                  <div>
-                    <dt className="text-slate-600">Estimated waste</dt>
-                    <dd className="font-semibold tabular-nums">{fmtNum(scan.result.estimatedKwh)} kWh</dd>
-                  </div>
-                  <div className="col-span-2 sm:col-span-1">
-                    <dt className="text-slate-600">Detected</dt>
-                    <dd className="font-semibold">{scan.result.detectedDevices.join(', ')}</dd>
-                  </div>
-                </dl>
-                <p className="mt-2 text-sm text-slate-700">{scan.result.reason}</p>
-              </div>
-            )}
-
-            <fieldset className="space-y-2">
-              <legend className="mb-1 text-sm font-semibold text-slate-700">3. Bonuses</legend>
-              <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-xl border border-ink/10 bg-white px-3 text-sm">
-                <input
-                  type="checkbox"
-                  className="size-4 accent-ciu"
-                  checked={cosigned}
-                  onChange={(e) => setCosigned(e.target.checked)}
-                />
-                <UserCheck aria-hidden className="size-4 text-ciu" />
-                Peer Co-Sign (+{SIM_CONFIG.peerCosignPoints} CIU)
-              </label>
-              <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-xl border border-ink/10 bg-white px-3 text-sm">
-                <input
-                  type="checkbox"
-                  className="size-4 accent-ciu"
-                  checked={cleanExit}
-                  onChange={(e) => setCleanExit(e.target.checked)}
-                />
-                <CircleCheck aria-hidden className="size-4 text-ciu" />
-                Clean Exit (0–15 min post-class, +{SIM_CONFIG.cleanExitPoints} CIU)
-              </label>
-            </fieldset>
-
-            <button
-              type="button"
-              className="btn btn-primary w-full sm:w-auto"
-              disabled={scan.state !== 'done'}
-              onClick={() => scan.state === 'done' && report(cleanExit ? 'CLEAN_EXIT' : 'DETAILED', scan.result)}
+          {scan.state === 'done' && (
+            <li
+              className={cx(
+                'rounded-2xl border p-4',
+                scan.result.isWasted ? 'border-save/35 bg-save-50' : 'border-danger/30 bg-danger-50',
+              )}
             >
-              Submit Report
-            </button>
-          </div>
-        )}
+              <div className="flex items-center justify-between gap-2">
+                <p className={cx('text-sm font-semibold', scan.result.isWasted ? 'text-save-700' : 'text-danger-700')}>
+                  <span className="mr-2 inline-grid size-6 place-items-center rounded-full bg-ciu text-xs text-white">2</span>
+                  {scan.result.isWasted ? 'AI: room is empty, energy is wasted' : 'AI: people are using this room'}
+                </p>
+              </div>
+              <p className="mt-2 text-sm text-slate-700">
+                {Math.round(scan.result.confidence * 100)}% sure · found {scan.result.detectedDevices.join(', ')} ·{' '}
+                {fmtNum(scan.result.estimatedKwh)} kWh wasted <SimBadge className="ml-1" />
+              </p>
+            </li>
+          )}
 
-        {problem && <ErrorCard code={problem.code} message={problem.message} />}
+          {scan.state === 'done' && scan.result.isWasted && (
+            <li className="rounded-2xl border border-ink/10 bg-white p-4">
+              <p className="text-sm font-semibold">
+                <span className="mr-2 inline-grid size-6 place-items-center rounded-full bg-ciu text-xs text-white">3</span>
+                Add bonuses and send
+              </p>
+              <div className="mt-3 space-y-2">
+                <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-xl border border-ink/10 px-3 text-sm">
+                  <input type="checkbox" className="size-4 accent-ciu" checked={cosigned} onChange={(e) => setCosigned(e.target.checked)} />
+                  <UserCheck aria-hidden className="size-4 text-ciu" />
+                  Peer Co-Sign (+{SIM_CONFIG.peerCosignPoints} CIU)
+                </label>
+                <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-xl border border-ink/10 px-3 text-sm">
+                  <input type="checkbox" className="size-4 accent-ciu" checked={cleanExit} onChange={(e) => setCleanExit(e.target.checked)} />
+                  <CircleCheck aria-hidden className="size-4 text-ciu" />
+                  Clean Exit (0–15 min post-class, +{SIM_CONFIG.cleanExitPoints} CIU)
+                </label>
+              </div>
+              <button type="button" className="btn btn-primary mt-3 w-full" onClick={() => report(mode, scan.result)}>
+                Send report{preview?.ok && preview.data ? ` · +${fmtInt(preview.data.pointsAwarded)} CIU` : ''}
+              </button>
+            </li>
+          )}
+        </ol>
+      )}
 
-        {shutdownEvent && shutdownLeft > 0 && (
-          <div role="status" className="rounded-xl border border-ciu/30 bg-ciu-50 p-4">
-            <p className="text-sm font-semibold text-ciu-700">
-              Soft shutdown of {shutdownEvent.zoneName} in{' '}
-              <span className="font-mono tabular-nums">{fmtCountdown(shutdownLeft)}</span>
-            </p>
-            <p className="mt-1 text-sm text-ciu-700">Lights and AC dim first, so anyone inside has time to react.</p>
-            <button type="button" className="btn btn-secondary mt-3" onClick={() => cancelShutdown(shutdownEvent.id)}>
-              <Hand aria-hidden className="size-4" />
-              Someone studying inside? Cancel shutdown
-            </button>
-          </div>
-        )}
-
-        {lastEvent && <EventResult event={lastEvent} />}
-
-        {pendingStaff.length > 0 && (
-          <div className="rounded-xl border border-alert/35 bg-alert-50 p-4">
-            <h3 className="text-sm font-semibold text-alert-700">Waiting for floor staff</h3>
-            <p className="mt-1 text-sm text-alert-700">
-              Older buildings have no smart BMS, so a staff member checks the room. You lose no points.
-            </p>
-            <ul className="mt-3 space-y-2">
-              {pendingStaff.map((e) => (
-                <li key={e.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white p-3 text-sm">
-                  <span>
-                    <span className="font-medium">{e.zoneName}</span>{' '}
-                    <span className="text-slate-600">· +{fmtInt(e.pointsAwarded)} CIU on confirm</span>
-                  </span>
-                  <button type="button" className="btn btn-secondary" onClick={() => confirmStaff(e.id)}>
-                    Simulate Floor Staff Confirm (Full 1.0x Points)
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-      </div>
-    </Card>
+      {problem && <ErrorCard code={problem.code} message={problem.message} />}
+      {scan.state === 'done' && !scan.result.isWasted && (
+        <button type="button" className="btn btn-primary w-full" onClick={() => report(mode, scan.result)}>
+          Send anyway
+        </button>
+      )}
+    </div>
   )
 }
 
 function EventResult({ event }: { event: EnergyEvent }) {
   if (event.status === 'OVERRIDDEN') {
     return (
-      <div role="status" className="rounded-xl border border-ink/15 bg-slate-50 p-4 text-sm text-slate-700">
-        <p className="font-semibold">Shutdown cancelled for {event.zoneName}.</p>
-        <p className="mt-1">Someone was inside, so the {fmtInt(event.pointsAwarded)} CIU were reversed in the ledger.</p>
+      <div role="status" className="rounded-2xl border border-ink/15 bg-white p-4 text-sm text-slate-700">
+        <p className="font-semibold text-ink">Shutdown cancelled in {event.zoneName}</p>
+        <p className="mt-1">Someone was inside, so the {fmtInt(event.pointsAwarded)} CIU went back. Nothing lost but the points.</p>
       </div>
     )
   }
-  if (event.status === 'PENDING_STAFF') {
-    return (
-      <div role="status" className="rounded-xl border border-alert/35 bg-white p-4 text-sm text-alert-700">
-        <p className="font-semibold">Report sent for {event.zoneName}.</p>
-        <p className="mt-1">Floor staff will confirm it. Points arrive in full once they do.</p>
-      </div>
-    )
-  }
+  if (event.status === 'PENDING_STAFF') return null
   return (
-    <div role="status" className="rounded-xl border border-save/35 bg-save-50 p-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="flex items-center gap-2 font-semibold text-save-700">
-          <CircleCheck aria-hidden className="size-5" />
-          Approved · +{fmtInt(event.pointsAwarded)} CIU
-        </p>
-        <SimBadge />
-      </div>
-      <dl className="mt-3 grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
-        <div>
-          <dt className="text-slate-600">Energy saved</dt>
-          <dd className="font-semibold tabular-nums">{fmtNum(event.estimatedKwh)} kWh</dd>
-        </div>
-        <div>
-          <dt className="text-slate-600">CO2 avoided</dt>
-          <dd className="font-semibold tabular-nums">{fmtNum(event.savedCo2Kg)} kg</dd>
-        </div>
-        <div>
-          <dt className="text-slate-600">CIU saves</dt>
-          <dd className="font-semibold tabular-nums">{fmtTry(event.universitySavedTry)}</dd>
-        </div>
-        <div>
-          <dt className="text-slate-600">Multiplier</dt>
-          <dd className="font-semibold tabular-nums">{event.multiplier}x</dd>
-        </div>
-      </dl>
-      <p className="mt-2 text-xs text-slate-600">
-        At {SIM_CONFIG.tariffTryPerKwh.toFixed(2)} TRY/kWh and {SIM_CONFIG.co2KgPerKwh} kg CO2/kWh <SimBadge className="ml-1" />
+    <div role="status" className="rounded-2xl bg-ciu p-4 text-white">
+      <p className="flex items-center gap-2 text-sm font-semibold">
+        <CircleCheck aria-hidden className="size-5 text-neon" />
+        Report approved · {event.zoneName}
       </p>
+      <p className="mt-2 font-display text-3xl font-semibold text-neon tabular-nums">+{fmtInt(event.pointsAwarded)} CIU</p>
+      <p className="mt-2 text-xs text-white/85">
+        Saves {fmtNum(event.estimatedKwh)} kWh · {fmtNum(event.savedCo2Kg)} kg CO2 · {fmtTry(event.universitySavedTry)} for CIU
+      </p>
+      <SimBadge className="mt-2" />
     </div>
   )
 }

@@ -9,16 +9,16 @@ import { cx, fmtInt, fmtNum, fmtTry } from './format'
 import { Card, CardHeader, ErrorCard, Pill, SimBadge } from './ui'
 import type { Tone } from './ui'
 
-const ZONE_TILE: Record<Zone['status'], string> = {
-  RED: 'border-danger/40 bg-danger-50 text-danger-700',
-  YELLOW: 'border-alert/40 bg-alert-50 text-alert-700',
-  GREEN: 'border-save/40 bg-save-50 text-save-700',
+const ZONE_STATUS: Record<Zone['status'], { tone: Tone; label: string; bar: string }> = {
+  RED: { tone: 'danger', label: 'High waste', bar: 'bg-danger' },
+  YELLOW: { tone: 'alert', label: 'Some waste', bar: 'bg-alert' },
+  GREEN: { tone: 'save', label: 'Normal', bar: 'bg-save' },
 }
 
 const ELIGIBILITY: Record<DormMonthlyReading['eligibility'], { tone: Tone; label: string }> = {
-  UNDER_LIMIT: { tone: 'save', label: 'Under limit' },
-  OVER_LIMIT: { tone: 'alert', label: 'Over limit' },
-  DISQUALIFIED_BELOW_MIN_KWH: { tone: 'danger', label: 'Empty-room anomaly' },
+  UNDER_LIMIT: { tone: 'save', label: 'Saved energy: rewarded' },
+  OVER_LIMIT: { tone: 'alert', label: 'Used too much' },
+  DISQUALIFIED_BELOW_MIN_KWH: { tone: 'danger', label: 'Too low: likely empty' },
 }
 
 const WITHOUT = '#64748b'
@@ -33,6 +33,8 @@ export function AdminImpact() {
   const rewardPct = savedTry > 0 ? (metrics.studentRewardTry / savedTry) * 100 : 0
   const settlementTotal = Object.values(state.merchantSettlementTry).reduce((s, v) => s + v, 0)
   const policy = SIM_CONFIG.dormMonthlyPolicy
+  const mealsSaved = Math.round(metrics.rescuedFoodKg / SIM_CONFIG.foodRescueKgPerMeal)
+  const byWaste = [...state.zones].sort((a, b) => b.currentKw - b.baselineKw - (a.currentKw - a.baselineKw))
 
   const charts = [
     {
@@ -50,12 +52,11 @@ export function AdminImpact() {
       ],
     },
     {
-      title: 'Food waste (kg)',
+      title: 'Power bill (TRY / month)',
       data: [
-        { name: 'Without', value: metrics.rescuedFoodKg },
-        { name: 'With EcoPulse', value: 0 },
+        { name: 'Without', value: Math.round(metrics.baselineMonthlyKwh * SIM_CONFIG.tariffTryPerKwh) },
+        { name: 'With EcoPulse', value: Math.round(metrics.withSolutionMonthlyKwh * SIM_CONFIG.tariffTryPerKwh) },
       ],
-      empty: metrics.rescuedFoodKg === 0 ? 'Redeem a Green Rescue Meal to see surplus food saved.' : null,
     },
   ]
 
@@ -68,7 +69,7 @@ export function AdminImpact() {
     { icon: <Zap aria-hidden className="size-4" />, label: 'Energy saved / month', value: `${fmtInt(metrics.savedMonthlyKwh)} kWh` },
     { icon: <Leaf aria-hidden className="size-4" />, label: 'CO2 avoided / month', value: `${fmtInt(metrics.savedCo2Kg)} kg` },
     { icon: <Landmark aria-hidden className="size-4" />, label: 'CIU saves / month', value: fmtTry(savedTry) },
-    { icon: <Store aria-hidden className="size-4" />, label: 'Food rescued', value: `${fmtNum(metrics.rescuedFoodKg)} kg` },
+    { icon: <Store aria-hidden className="size-4" />, label: 'Meals saved from the bin', value: fmtInt(mealsSaved) },
   ]
 
   return (
@@ -92,19 +93,30 @@ export function AdminImpact() {
             id="heatmap-title"
             icon={<Building2 aria-hidden className="size-5" />}
             title="Campus Block Heatmap"
-            subtitle="Live load against each block's baseline."
+            subtitle="Where energy is being wasted right now, worst first."
             right={<SimBadge />}
           />
-          <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-            {state.zones.map((z) => (
-              <li key={z.id} className={cx('rounded-xl border p-3', ZONE_TILE[z.status])}>
-                <p className="font-mono text-xs">{z.code}</p>
-                <p className="mt-1 text-sm leading-snug font-semibold">{z.name}</p>
-                <p className="mt-1 text-xs tabular-nums">
-                  {fmtNum(z.currentKw, 1)} / {fmtNum(z.baselineKw, 1)} kW · {z.status}
-                </p>
-              </li>
-            ))}
+          <ul className="space-y-3">
+            {byWaste.map((z) => {
+              const st = ZONE_STATUS[z.status]
+              const max = Math.max(...state.zones.map((x) => x.currentKw), 1)
+              const excess = Math.max(0, z.currentKw - z.baselineKw)
+              return (
+                <li key={z.id}>
+                  <div className="flex items-center justify-between gap-2 text-sm">
+                    <span className="font-medium">{z.name}</span>
+                    <Pill tone={st.tone}>{st.label}</Pill>
+                  </div>
+                  <div aria-hidden className="mt-1.5 flex h-2.5 overflow-hidden rounded-full bg-slate-100">
+                    <div className="h-full bg-slate-400" style={{ width: `${(Math.min(z.currentKw, z.baselineKw) / max) * 100}%` }} />
+                    <div className={cx('h-full', st.bar)} style={{ width: `${(excess / max) * 100}%` }} />
+                  </div>
+                  <p className="mt-1 text-xs text-slate-600 tabular-nums">
+                    {excess > 0.5 ? `${fmtNum(excess, 1)} kW over normal` : 'About normal'} · using {fmtNum(z.currentKw, 1)} kW
+                  </p>
+                </li>
+              )
+            })}
           </ul>
         </Card>
 
@@ -113,10 +125,10 @@ export function AdminImpact() {
             id="escrow-title"
             icon={<Gauge aria-hidden className="size-5" />}
             title="Escrow Self-Funding"
-            subtitle="Student rewards are paid from savings, never more than half."
+            subtitle="Rewards are paid out of the money saved, never more than half of it."
             right={<SimBadge />}
           />
-          <p className="text-sm text-slate-600">University savings this month</p>
+          <p className="text-sm text-slate-600">CIU saved on its power bill this month</p>
           <p className="text-2xl font-semibold tabular-nums">{fmtTry(savedTry)}</p>
           <div
             className="mt-3 flex h-5 overflow-hidden rounded-full bg-slate-200"
@@ -180,7 +192,7 @@ export function AdminImpact() {
           id="dorm-title"
           icon={<Building2 aria-hidden className="size-5" />}
           title="Dormitory Monthly Collective Cycle"
-          subtitle={`Dorms under ${policy.perPersonLimitKwh} kWh/person share the reward pool. Under ${policy.minActiveKwhFloor} kWh/person flags an empty-room anomaly.`}
+          subtitle={`Each month, dorms that stay under ${policy.perPersonLimitKwh} kWh per student share a points pool. Under ${policy.minActiveKwhFloor} kWh per student means rooms were likely empty, so no reward.`}
           right={<SimBadge />}
         />
         <div className="overflow-x-auto" tabIndex={0} aria-label="Dorm monthly readings">
@@ -275,11 +287,6 @@ export function AdminImpact() {
               <figcaption className="mb-2 flex items-center justify-between gap-2 text-sm font-semibold">
                 {c.title} <SimBadge />
               </figcaption>
-              {c.empty ? (
-                <p className="grid h-48 place-items-center rounded-xl border border-dashed border-ink/20 p-4 text-center text-sm text-slate-600">
-                  {c.empty}
-                </p>
-              ) : (
                 <div className="h-48">
                   <ResponsiveContainer width="100%" height="100%">
                     <BarChart data={c.data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
@@ -305,7 +312,6 @@ export function AdminImpact() {
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
-              )}
             </figure>
           ))}
         </div>

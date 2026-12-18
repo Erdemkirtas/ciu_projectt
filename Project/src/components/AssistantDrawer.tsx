@@ -59,7 +59,7 @@ export function AssistantDrawer() {
         <button
           type="button"
           onClick={() => setOpen(true)}
-          className="btn btn-primary fixed right-4 bottom-4 z-40 min-h-12 rounded-full px-5 shadow-lg shadow-ciu/30 sm:right-6 sm:bottom-6"
+          className="btn btn-primary fixed right-4 bottom-20 z-40 lg:bottom-6 min-h-12 rounded-full px-5 shadow-lg shadow-ciu/30 sm:right-6"
         >
           <MessageCircle aria-hidden className="size-5" />
           Ask EcoPulse
