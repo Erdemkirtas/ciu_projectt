@@ -206,7 +206,7 @@ export function AdminImpact() {
                   kWh / person
                 </th>
                 <th scope="col" className="py-2 pr-3 text-right font-medium">
-                  Limit
+                  Limit (kWh / person)
                 </th>
                 <th scope="col" className="py-2 pr-3 font-medium">
                   Result
@@ -228,7 +228,7 @@ export function AdminImpact() {
                     <td className={cx('py-2 pr-3 text-right font-semibold tabular-nums', anomaly && 'text-danger-700')}>
                       {fmtNum(r.perPersonKwh, 1)}
                     </td>
-                    <td className="py-2 pr-3 text-right tabular-nums">{fmtInt(r.limitKwh)}</td>
+                    <td className="py-2 pr-3 text-right tabular-nums">{fmtInt(policy.perPersonLimitKwh)}</td>
                     <td className="py-2 pr-3">
                       <Status tone={e.tone}>{e.label}</Status>
                     </td>

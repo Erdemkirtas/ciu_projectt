@@ -518,25 +518,25 @@ describe('calculateRedemption — balance and escrow', () => {
 
 describe('runDormMonthlyDistribution', () => {
   const underLimit = makeReading({ id: 'r1', dormName: 'Dorm 1', studentCount: 120, usedKwh: 6000 })
-  const overLimit = makeReading({ id: 'r3', dormName: 'Dorm 3', studentCount: 200, usedKwh: 14000 })
+  const overLimit = makeReading({ id: 'r3', dormName: 'Dorm 3', studentCount: 200, usedKwh: 22000 })
   const belowFloor = makeReading({ id: 'r5', dormName: 'Dorm 5', studentCount: 80, usedKwh: 2400 })
 
   it('rewards a dorm under its limit and gives it the best-dorm bonus', () => {
     const [dorm1] = runDormMonthlyDistribution([underLimit, overLimit, belowFloor])
     expect(dorm1).toMatchObject({
       perPersonKwh: 50,
-      limitKwh: 7200,
+      limitKwh: 12000,
       eligibility: 'UNDER_LIMIT',
-      perStudentRewardPoints: 250,
-      perStudentBonusPoints: 83,
+      perStudentRewardPoints: 83,
+      perStudentBonusPoints: 50,
     })
   })
 
   it('gives nothing to a dorm over its limit', () => {
     const [, dorm3] = runDormMonthlyDistribution([underLimit, overLimit, belowFloor])
     expect(dorm3).toMatchObject({
-      perPersonKwh: 70,
-      limitKwh: 12000,
+      perPersonKwh: 110,
+      limitKwh: 20000,
       eligibility: 'OVER_LIMIT',
       perStudentRewardPoints: 0,
       perStudentBonusPoints: 0,
@@ -559,7 +559,7 @@ describe('runDormMonthlyDistribution', () => {
   })
 
   it('treats usage equal to the limit as over the limit', () => {
-    const [reading] = runDormMonthlyDistribution([makeReading({ studentCount: 100, usedKwh: 6000 })])
+    const [reading] = runDormMonthlyDistribution([makeReading({ studentCount: 100, usedKwh: 10000 })])
     expect(reading.eligibility).toBe('OVER_LIMIT')
     expect(reading.perStudentRewardPoints).toBe(0)
   })
@@ -570,13 +570,13 @@ describe('runDormMonthlyDistribution', () => {
       makeReading({ id: 'b', studentCount: 50, usedKwh: 2000 }),
       makeReading({ id: 'c', studentCount: 100, usedKwh: 5000 }),
     ])
-    expect(results.map((r) => r.perStudentBonusPoints)).toEqual([100, 200, 0])
+    expect(results.map((r) => r.perStudentBonusPoints)).toEqual([60, 120, 0])
   })
 
   it('gives the bonus to the lowest non-disqualified dorm even when it is over the limit', () => {
-    const [reading] = runDormMonthlyDistribution([makeReading({ studentCount: 100, usedKwh: 7000 })])
+    const [reading] = runDormMonthlyDistribution([makeReading({ studentCount: 100, usedKwh: 11000 })])
     expect(reading.eligibility).toBe('OVER_LIMIT')
-    expect(reading.perStudentBonusPoints).toBe(100)
+    expect(reading.perStudentBonusPoints).toBe(60)
   })
 
   it('approves and distributes every reading without mutating the input', () => {

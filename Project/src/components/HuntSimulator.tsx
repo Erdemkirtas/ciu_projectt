@@ -224,9 +224,12 @@ export function HuntSimulator() {
     zone && !locked && (quick || scan.state === 'done')
       ? evaluateReport({
           zone,
+          userId: controls.activeUserId,
           mode,
           cosigned: !quick && cosigned,
-          controls,
+          campusState: controls.campusState,
+          simulatedHour: controls.simulatedHour,
+          breakMinutes: controls.breakMinutes,
           weeklyEarned,
           now,
           visionResult: scan.state === 'done' ? scan.result : undefined,
@@ -577,7 +580,8 @@ function DormStandings({ readings }: { readings: DormMonthlyReading[] }) {
       <ul className="divide-y divide-zinc-100">
         {readings.map((r) => {
           const res = DORM_RESULT[r.eligibility]
-          const max = r.limitKwh * 1.5
+          const limitPerPerson = POLICY.perPersonLimitKwh
+          const max = limitPerPerson * 1.5
           return (
             <li key={r.id} className="px-5 py-3.5">
               <div className="flex items-center justify-between gap-3">
@@ -586,10 +590,10 @@ function DormStandings({ readings }: { readings: DormMonthlyReading[] }) {
               </div>
               <div className="relative mt-2 h-1.5 rounded-full bg-zinc-100" aria-hidden>
                 <div className={cx('h-full rounded-full', res.bar)} style={{ width: `${Math.min(100, (r.perPersonKwh / max) * 100)}%` }} />
-                <div className="absolute -top-1 h-3.5 w-px bg-ink" style={{ left: `${(r.limitKwh / max) * 100}%` }} />
+                <div className="absolute -top-1 h-3.5 w-px bg-ink" style={{ left: `${(limitPerPerson / max) * 100}%` }} />
               </div>
               <p className="mt-1.5 text-xs text-zinc-500 tabular-nums">
-                {fmtNum(r.perPersonKwh, 1)} kWh per student · limit {fmtInt(r.limitKwh)} · {fmtInt(r.studentCount)} students
+                {fmtNum(r.perPersonKwh, 1)} kWh per student · limit {fmtInt(limitPerPerson)} · {fmtInt(r.studentCount)} students
               </p>
             </li>
           )
