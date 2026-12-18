@@ -407,7 +407,7 @@ describe('calculateRedemption — venue checks', () => {
 })
 
 describe('calculateRedemption — DISCOUNT', () => {
-  it('turns 500 CIU into a 20 TRY discount on a 300 TRY meal', () => {
+  it('turns 500 CIU into a 25 TRY discount on a 300 TRY meal', () => {
     const result = redeem({ requestedPoints: 500 })
     expect(result.ok).toBe(true)
     expect(result.data).toMatchObject({
@@ -417,8 +417,8 @@ describe('calculateRedemption — DISCOUNT', () => {
       redemptionType: 'DISCOUNT',
       originalPriceTry: 300,
       usedPoints: 500,
-      discountTry: 20,
-      finalPriceTry: 280,
+      discountTry: 25,
+      finalPriceTry: 275,
       rescuedFoodKg: 0,
       status: 'PENDING',
       createdAt: NOW,
@@ -436,17 +436,17 @@ describe('calculateRedemption — DISCOUNT', () => {
   })
 
   it('allows up to 20% of the meal price', () => {
-    expect(redeem({ mealPriceTry: 300, requestedPoints: 1500 }).data?.finalPriceTry).toBe(240)
-    expect(redeem({ mealPriceTry: 100, requestedPoints: 500 }).data?.finalPriceTry).toBe(80)
+    expect(redeem({ mealPriceTry: 300, requestedPoints: 1000 }).data?.finalPriceTry).toBe(250)
+    expect(redeem({ mealPriceTry: 125, requestedPoints: 500 }).data?.finalPriceTry).toBe(100)
   })
 
   it('rejects discounts above 20% of the meal price', () => {
     expect(redeem({ mealPriceTry: 100, requestedPoints: 750 }).errorCode).toBe('DISCOUNT_EXCEEDS_CAP')
   })
 
-  it('never allows more than 1,500 CIU even on expensive meals', () => {
-    expect(redeem({ mealPriceTry: 1000, requestedPoints: 1500 }).ok).toBe(true)
-    expect(redeem({ mealPriceTry: 1000, requestedPoints: 1750 }).errorCode).toBe('DISCOUNT_EXCEEDS_CAP')
+  it('never allows more than 1,200 CIU even on expensive meals', () => {
+    expect(redeem({ mealPriceTry: 1000, requestedPoints: 1000 }).ok).toBe(true)
+    expect(redeem({ mealPriceTry: 1000, requestedPoints: 1250 }).errorCode).toBe('DISCOUNT_EXCEEDS_CAP')
   })
 })
 

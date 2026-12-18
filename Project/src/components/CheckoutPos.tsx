@@ -1,14 +1,17 @@
-import { useId, useState } from 'react'
-import { BadgeCheck, Footprints, Leaf, Lock, Percent, QrCode, Ticket, Utensils } from 'lucide-react'
+import { Suspense, lazy, useId, useState } from 'react'
+import { BadgeCheck, Footprints, Leaf, Lock, MapPin, Percent, QrCode, Ticket, Utensils } from 'lucide-react'
 import { SIM_CONFIG } from '../sim/config'
-import { calculateRedemption, computeImpactMetrics, isVenueOpen, isVenueReachable } from '../sim/engine'
+import { calculateRedemption, computeImpactMetrics, isVenueInRescueWindow, isVenueOpen, isVenueReachable } from '../sim/engine'
 import type { RedemptionType, RedemptionVoucher, Venue } from '../sim/types'
 import { useSimStore } from '../sim/useSimStore'
-import { cx, fmtCiu, fmtClockTime, fmtHour, fmtTry } from './format'
+import { CIU_PER_TRY, cx, fmtCiu, fmtClockTime, fmtHour, fmtNum, fmtTry, tryToCiu } from './format'
 import { TYPE_LABEL } from './status'
 import { VoucherModal } from './VoucherModal'
 import { ErrorCard, Pill, SimBadge, Status } from './ui'
 import type { Tone } from './ui'
+
+// The map library is large: load it only when a student opens a venue map.
+const VenueLocationModal = lazy(() => import('./VenueLocationModal').then((m) => ({ default: m.VenueLocationModal })))
 
 type Problem = { code: string; message: string }
 
@@ -35,6 +38,7 @@ export function CheckoutPos() {
   const [requested, setRequested] = useState(500)
   const [problem, setProblem] = useState<Problem | null>(null)
   const [voucherId, setVoucherId] = useState<string | null>(null)
+  const [mapVenueId, setMapVenueId] = useState<string | null>(null)
   const [now] = useState(() => Date.now())
   const sliderId = useId()
 
@@ -75,6 +79,7 @@ export function CheckoutPos() {
   const quote = quoteFor(tab)
   const overBudget = quote.ok && quote.data ? quote.data.finalPriceTry > budgetTry : false
   const voucher = vouchers.find((v) => v.id === voucherId) ?? null
+  const mapVenue = venues.find((v) => v.id === mapVenueId) ?? null
   const blocked = !open
     ? `${venue.name} is closed now. It opens at ${fmtHour(venue.openHour)}.`
     : !reachable
@@ -135,8 +140,15 @@ export function CheckoutPos() {
               const vOpen = isVenueOpen(v, hour)
               const vReach = isVenueReachable(v, breakMinutes)
               const selected = v.id === venue.id
+              const rescueNow = isVenueInRescueWindow(v, hour)
               return (
-                <li key={v.id}>
+                <li
+                  key={v.id}
+                  className={cx(
+                    'card flex h-full flex-col overflow-hidden transition hover:-translate-y-0.5',
+                    selected ? 'border-ciu ring-2 ring-ciu/20' : 'hover:border-zinc-300',
+                  )}
+                >
                   <button
                     type="button"
                     aria-pressed={selected}
@@ -144,10 +156,7 @@ export function CheckoutPos() {
                       setVenueId(v.id)
                       setProblem(null)
                     }}
-                    className={cx(
-                      'card flex h-full w-full flex-col p-4 text-left transition hover:-translate-y-0.5',
-                      selected ? 'border-ciu ring-2 ring-ciu/20' : 'hover:border-zinc-300',
-                    )}
+                    className="flex w-full flex-1 flex-col p-4 text-left"
                   >
                     <span className="flex items-start justify-between gap-2">
                       <span className="text-sm font-semibold">{v.name}</span>
@@ -156,7 +165,17 @@ export function CheckoutPos() {
                     <span className="mt-0.5 text-xs text-zinc-500">
                       {v.area} · {hours(v)}
                     </span>
-                    <span className="mt-3 text-lg font-semibold tabular-nums">{fmtTry(v.avgPriceTry)}</span>
+                    <span className="mt-3 flex flex-wrap items-baseline gap-x-1.5 tabular-nums">
+                      <span className="text-lg font-semibold">{fmtTry(v.avgPriceTry)}</span>
+                      <span className="text-sm font-medium text-zinc-500">· {fmtCiu(tryToCiu(v.avgPriceTry))}</span>
+                    </span>
+                    {(v.rescueWindows?.length ?? 0) > 0 && (
+                      <span className={cx('mt-1 flex items-center gap-1.5 text-xs tabular-nums', rescueNow ? 'font-medium text-save-700' : 'text-zinc-500')}>
+                        <Leaf aria-hidden className="size-3.5" />
+                        Green Rescue {fmtCiu(tryToCiu(v.avgPriceTry * 0.5))}
+                        {rescueNow ? ' · now' : ''}
+                      </span>
+                    )}
                     <span className="mt-auto flex flex-col gap-1 pt-3 text-xs">
                       {vReach ? (
                         <span className="flex items-center gap-1.5 text-zinc-600">
@@ -173,6 +192,14 @@ export function CheckoutPos() {
                         </span>
                       )}
                     </span>
+                  </button>
+                  <button
+                    type="button"
+                    className="flex min-h-11 items-center justify-center gap-1.5 border-t border-zinc-100 text-xs font-medium text-ciu transition hover:bg-ciu-50/70"
+                    aria-label={`Show ${v.name} on the campus map`}
+                    onClick={() => setMapVenueId(v.id)}
+                  >
+                    <MapPin aria-hidden className="size-3.5" /> Map & directions
                   </button>
                 </li>
               )
@@ -248,8 +275,9 @@ export function CheckoutPos() {
                   className="h-10 w-full accent-ciu"
                 />
                 <p className="text-xs text-zinc-500">
-                  Max {fmtCiu(SIM_CONFIG.discountMaxCiu)} ({fmtTry(SIM_CONFIG.discountMaxCiu / SIM_CONFIG.discountRateCiuPerTry)}) and{' '}
-                  {SIM_CONFIG.discountMaxPercent}% of the bill
+                  Up to {fmtCiu(sliderMax)} ({fmtTry(sliderMax / SIM_CONFIG.discountRateCiuPerTry)}) on this meal: max{' '}
+                  {fmtCiu(SIM_CONFIG.discountMaxCiu)} and {SIM_CONFIG.discountMaxPercent}% of the bill, in{' '}
+                  {fmtCiu(SIM_CONFIG.discountStepCiu)} steps
                 </p>
               </div>
             )}
@@ -305,8 +333,32 @@ export function CheckoutPos() {
                 </p>
                 <dl className="mt-4 space-y-1.5 text-sm">
                   <div className="flex justify-between gap-3">
+                    <dt className="text-white/80">Rate</dt>
+                    <dd className="text-right font-medium tabular-nums">
+                      {CIU_PER_TRY} CIU = 1 TRY ({fmtNum(1 / CIU_PER_TRY)} TRY / CIU)
+                    </dd>
+                  </div>
+                  <div className="flex justify-between gap-3">
+                    <dt className="text-white/80">Meal price</dt>
+                    <dd className="text-right font-medium tabular-nums">
+                      {fmtTry(price)} · {fmtCiu(tryToCiu(price))}
+                    </dd>
+                  </div>
+                  {tab === 'GREEN_RESCUE' && (
+                    <div className="flex justify-between gap-3">
+                      <dt className="text-white/80">Green Rescue (50% off)</dt>
+                      <dd className="font-medium tabular-nums">-{fmtTry(price - quote.data.discountTry)}</dd>
+                    </div>
+                  )}
+                  <div className="flex justify-between gap-3">
                     <dt className="text-white/80">Points used</dt>
-                    <dd className="font-medium tabular-nums">{fmtCiu(quote.data.usedPoints)}</dd>
+                    <dd className="text-right font-medium tabular-nums">
+                      {fmtCiu(quote.data.usedPoints)} (-{fmtTry(quote.data.discountTry)})
+                    </dd>
+                  </div>
+                  <div className="flex justify-between gap-3 border-t border-white/15 pt-1.5">
+                    <dt className="font-medium text-white">You pay</dt>
+                    <dd className="font-semibold text-neon tabular-nums">{fmtTry(quote.data.finalPriceTry)}</dd>
                   </div>
                   <div className="flex justify-between gap-3">
                     <dt className="text-white/80">Points left after</dt>
@@ -358,6 +410,12 @@ export function CheckoutPos() {
         </section>
         {problem && <ErrorCard code={problem.code} message={problem.message} />}
       </aside>
+
+      {mapVenue && (
+        <Suspense fallback={null}>
+          <VenueLocationModal key={mapVenue.id} venue={mapVenue} venues={venues} onClose={() => setMapVenueId(null)} />
+        </Suspense>
+      )}
 
       {voucher && (
         <VoucherModal key={voucher.id} voucher={voucher} onClose={() => setVoucherId(null)} onRenewed={(v) => setVoucherId(v.id)} />

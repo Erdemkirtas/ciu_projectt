@@ -41,6 +41,10 @@ export type Venue = {
   zones: ZoneType[]
   isoCertified: boolean
   extPhone?: string
+  coordinates?: { lng: number; lat: number }
+  campusArea?: string
+  walkingDirections?: string
+  mapsQuery?: string
 }
 
 export type UserProfile = {

@@ -3,7 +3,7 @@ import { useSimStore } from '../sim/useSimStore'
 import { CiuLogo } from './CiuLogo'
 import { CountUp } from './CountUp'
 import { mealGoal } from './status'
-import { cx, fmtInt } from './format'
+import { ciuToTry, cx, fmtInt, fmtTry } from './format'
 import { PAGES } from './pages'
 import type { Page } from './pages'
 
@@ -50,7 +50,9 @@ export function UserSwitcher({ onBrand = false }: { onBrand?: boolean }) {
         <span className={onBrand ? 'text-neon' : undefined}>
           <CountUp value={balance} />
         </span>{' '}
-        <span className={cx('text-sm font-medium', onBrand ? 'text-white/80' : 'text-zinc-500')}>CIU</span>
+        <span className={cx('text-sm font-medium', onBrand ? 'text-white/80' : 'text-zinc-500')}>
+          CIU (≈ {fmtTry(Math.floor(ciuToTry(balance)))})
+        </span>
       </p>
       {onBrand && goal.venue && (
         <div className="mt-2">
@@ -58,7 +60,9 @@ export function UserSwitcher({ onBrand = false }: { onBrand?: boolean }) {
             <div className="h-full rounded-full bg-gradient-to-r from-ember to-neon transition-[width] duration-700" style={{ width: `${goal.pct}%` }} />
           </div>
           <p className="mt-1 text-[11px] text-white/80">
-            {goal.left > 0 ? `${fmtInt(goal.left)} CIU to a full meal` : 'A full meal is ready to claim'}
+            {goal.left > 0
+              ? `${fmtInt(goal.left)} CIU to ${goal.venue.name} full meal (${fmtInt(goal.cost)} CIU)`
+              : `Full meal unlocked (${fmtInt(goal.cost)}+ CIU)`}
           </p>
         </div>
       )}
@@ -163,7 +167,7 @@ export function MobileHeader() {
           <span className="text-neon">
             <CountUp value={balance} />
           </span>{' '}
-          CIU
+          CIU <span className="text-xs font-medium text-white/75">≈ {fmtTry(Math.floor(ciuToTry(balance)))}</span>
         </p>
       </div>
       <div aria-hidden className="brand-line" />

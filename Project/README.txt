@@ -8,7 +8,9 @@ CIU EcoPulse is a 100% browser-based interactive Progressive Web App (PWA)
 simulation connecting campus electricity conservation to ISO-certified
 campus dining rewards across Cyprus International University.
 
-- Zero backend, zero external servers, zero API keys required.
+- Zero backend and zero setup. The only network call is the optional
+  campus map (MapTiler tiles, key built in); without a connection it
+  falls back to an offline sketch and everything else keeps working.
 - 100% English interface using TRY currency.
 - [SIMULATED] transparency: Every modeled electricity tariff
   (7.00 TRY/kWh), CO2 factor (0.45 kg CO2/kWh), AI vision scan, and
@@ -61,8 +63,8 @@ All commands are executed inside the Project/ directory:
 [0:26 - 0:42] Dining QR Redemption & Anti-Replay Cashier Check:
   - Open Lake View during its 13:30-14:00 Green Rescue
     window (or Faculty Canteens) to mint a single-use 900s QR voucher
-    (Instant Discount 250-1500 CIU at 25 CIU/TRY, 20% cap; or switch
-    to Student B with 6,500 CIU for Full Meal at 20 CIU/TRY).
+    (Instant Discount 250-1200 CIU at 20 CIU/TRY, 20% cap; or switch
+    to Student B with 6,500 CIU for Full Meal at the same 20 CIU/TRY).
   - Confirm once in Cashier Simulator (ledger debit + merchant
     settlement), then scan again to demonstrate QR replay protection.
 

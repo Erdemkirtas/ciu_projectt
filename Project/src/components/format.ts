@@ -1,3 +1,5 @@
+import { SIM_CONFIG } from '../sim/config'
+
 export function cx(...parts: Array<string | false | null | undefined>): string {
   return parts.filter(Boolean).join(' ')
 }
@@ -16,6 +18,19 @@ export function fmtTry(n: number): string {
 
 export function fmtCiu(n: number): string {
   return `${fmtInt(n)} CIU`
+}
+
+/** One CIU rate across the app: 20 CIU = 1 TRY. */
+export const CIU_PER_TRY = SIM_CONFIG.fullMealRateCiuPerTry
+
+/** CIU needed to cover this many TRY. */
+export function tryToCiu(tryAmount: number): number {
+  return Math.round(tryAmount * CIU_PER_TRY)
+}
+
+/** TRY value of a CIU balance. */
+export function ciuToTry(ciu: number): number {
+  return ciu / CIU_PER_TRY
 }
 
 /** 13.58 -> "13:35", 0.5 -> "00:30" */

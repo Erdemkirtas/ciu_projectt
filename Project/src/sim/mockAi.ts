@@ -170,7 +170,7 @@ export function simulateRagAssistant(question: string, state: SimStoreState): As
 
     const answer =
       liveBalance >= fullMealCostCiu
-        ? `[SIMULATED] Yes. ${activeUser?.anonymousHash ?? activeUserId} has a live balance of ${liveBalance} CIU. At ${timeLabel} (${breakMinutes}m break), a Full Meal at ${cheapest.name} (${cheapest.avgPriceTry} TRY) costs ${fullMealCostCiu} CIU (max ${SIM_CONFIG.fullMealMonthlyLimit}/month). Instant Discounts also run from ${SIM_CONFIG.discountMinCiu} CIU (25 CIU/TRY, 20% cap).`
+        ? `[SIMULATED] Yes. ${activeUser?.anonymousHash ?? activeUserId} has a live balance of ${liveBalance} CIU. At ${timeLabel} (${breakMinutes}m break), a Full Meal at ${cheapest.name} (${cheapest.avgPriceTry} TRY) costs ${fullMealCostCiu} CIU (max ${SIM_CONFIG.fullMealMonthlyLimit}/month). Instant Discounts also run from ${SIM_CONFIG.discountMinCiu} CIU (${SIM_CONFIG.discountRateCiuPerTry} CIU/TRY, ${SIM_CONFIG.discountMaxPercent}% cap).`
         : `[SIMULATED] Not yet for a Full Meal. ${activeUser?.anonymousHash ?? activeUserId} currently holds ${liveBalance} CIU, while a Full Meal at ${cheapest.name} (${cheapest.avgPriceTry} TRY) requires ${fullMealCostCiu} CIU${lakeView ? ` and Lake View requires ${lakeViewCiu} CIU` : ''}. You can still claim an Instant Discount starting at ${SIM_CONFIG.discountMinCiu} CIU (up to ${maxDiscountTry} TRY off at ${cheapest.name}).`
 
     return {

@@ -8,11 +8,11 @@ export const SIM_CONFIG: SimConfig = {
   dataOrigin: 'SIMULATED',
   tariffTryPerKwh: 7.0,
   co2KgPerKwh: 0.45,
-  discountRateCiuPerTry: 25,
+  discountRateCiuPerTry: 20,
   fullMealRateCiuPerTry: 20,
   discountMinCiu: 250,
   discountStepCiu: 250,
-  discountMaxCiu: 1500,
+  discountMaxCiu: 1200,
   discountMaxPercent: 20,
   fullMealMonthlyLimit: 2,
   escrowMaxPayoutRatio: 0.5,
@@ -88,6 +88,11 @@ export const CIU_VENUES: Venue[] = [
     zones: ['FACULTY', 'DORM', 'SOCIAL'],
     isoCertified: true,
     extPhone: '2951 / 2902',
+    coordinates: { lng: 33.4162, lat: 35.2228 },
+    campusArea: 'Central Campus, lakeside terrace',
+    walkingDirections:
+      'From the Faculty Blocks, follow the main pedestrian path north-west to the lake. Lake View is the terrace restaurant on the water side.',
+    mapsQuery: 'Lake View Restaurant, Cyprus International University, Haspolat',
   },
   {
     id: 'venue_bits_and_bites',
@@ -100,6 +105,11 @@ export const CIU_VENUES: Venue[] = [
     zones: ['DORM', 'SOCIAL'],
     isoCertified: true,
     extPhone: '3375',
+    coordinates: { lng: 33.4226, lat: 35.2181 },
+    campusArea: 'Student Center, ground floor',
+    walkingDirections:
+      'From the Faculty Blocks, walk south-east past the CIU Arena. Bits and Bites is on the ground floor of the Student Center.',
+    mapsQuery: 'Bits and Bites, Cyprus International University, Haspolat',
   },
   {
     id: 'venue_gusto',
@@ -113,6 +123,11 @@ export const CIU_VENUES: Venue[] = [
     zones: ['DORM', 'SOCIAL'],
     isoCertified: true,
     extPhone: '3376',
+    coordinates: { lng: 33.4158, lat: 35.2172 },
+    campusArea: 'Dormitory Courtyard',
+    walkingDirections:
+      'From the Faculty Blocks, take the path south-west toward the dormitories. Gusto opens onto the dormitory courtyard.',
+    mapsQuery: 'Gusto, Cyprus International University dormitories, Haspolat',
   },
   {
     id: 'venue_waycup',
@@ -125,6 +140,11 @@ export const CIU_VENUES: Venue[] = [
     walkMinutes: 7,
     zones: ['DORM', 'SOCIAL'],
     isoCertified: true,
+    coordinates: { lng: 33.4214, lat: 35.2219 },
+    campusArea: 'Campus Plaza, east side',
+    walkingDirections:
+      'From the Faculty Blocks, cross the Campus Plaza heading east. WayCup is the kiosk on the far side of the plaza.',
+    mapsQuery: 'WayCup, Cyprus International University, Haspolat',
   },
   {
     id: 'venue_jimmyb',
@@ -136,6 +156,11 @@ export const CIU_VENUES: Venue[] = [
     walkMinutes: 5,
     zones: ['FACULTY', 'SOCIAL'],
     isoCertified: true,
+    coordinates: { lng: 33.4196, lat: 35.2214 },
+    campusArea: 'Library & Plaza',
+    walkingDirections:
+      'From the Faculty Blocks, walk north-east to the Library. JimmyB Coffee Shop is beside the Library entrance on the plaza.',
+    mapsQuery: 'JimmyB Coffee Shop, Cyprus International University, Haspolat',
   },
   {
     id: 'venue_break_point',
@@ -148,6 +173,11 @@ export const CIU_VENUES: Venue[] = [
     zones: ['FACULTY', 'SOCIAL'],
     isoCertified: true,
     extPhone: '2944',
+    coordinates: { lng: 33.4206, lat: 35.2189 },
+    campusArea: 'CIU Arena & Social Hub',
+    walkingDirections:
+      'From the Faculty Blocks, walk south-east toward the CIU Arena. Break Point is inside the social hub next to the Arena.',
+    mapsQuery: 'Break Point, CIU Arena, Cyprus International University, Haspolat',
   },
   {
     id: 'venue_african_gold',
@@ -159,6 +189,11 @@ export const CIU_VENUES: Venue[] = [
     walkMinutes: 8,
     zones: ['DORM', 'SOCIAL'],
     isoCertified: true,
+    coordinates: { lng: 33.4199, lat: 35.2167 },
+    campusArea: 'International Food Court',
+    walkingDirections:
+      'From the Faculty Blocks, walk south past the CIU Arena. African Gold is in the International Food Court.',
+    mapsQuery: 'African Gold, Cyprus International University, Haspolat',
   },
   {
     id: 'venue_faculty_canteens',
@@ -171,6 +206,11 @@ export const CIU_VENUES: Venue[] = [
     walkMinutes: 1,
     zones: ['FACULTY'],
     isoCertified: true,
+    coordinates: { lng: 33.4179, lat: 35.2206 },
+    campusArea: 'Faculty Blocks',
+    walkingDirections:
+      'Each faculty block has its own canteen on the ground floor, about a minute from any classroom.',
+    mapsQuery: 'Faculty Canteens, Cyprus International University, Haspolat',
   },
 ]
 
